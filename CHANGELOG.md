@@ -3,7 +3,7 @@
 Release notes for literature-evidence-mcp. Versions before 0.5.1 were not
 tracked in this file.
 
-## Unreleased
+## 0.5.2 - 2026-12-01
 
 ### Fixed
 

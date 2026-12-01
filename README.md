@@ -2,9 +2,9 @@
 
 An open-source **scientific literature and evidence provenance** MCP server.
 
-> **Important:** v0.5.1 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
+> **Important:** v0.5.2 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
 
-## Core features (v0.3 baseline, retained in v0.5.1)
+## Core features (v0.3 baseline, retained in v0.5.2)
 
 | MCP tool | Status / guarantee |
 | --- | --- |
@@ -235,9 +235,9 @@ pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing -
 - Provider disagreements and source provenance from v0.3.1 remain visible. No metadata consistency check or DOI format validation is a scientific truth verdict.
 - **Quality gate unchanged:** 100% statement and branch coverage across Python 3.11, 3.12 and 3.13, including DOI normalization and all error paths.
 
-## Node.js / TypeScript MCP adapter (v0.5.1)
+## Node.js / TypeScript MCP adapter (v0.5.2)
 
-An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.1), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
+An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.2), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
 
 Install the adapter (Python 3.11+ and Node.js 22+ are both required):
 

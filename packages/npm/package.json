@@ -1,6 +1,6 @@
 {
   "name": "literature-evidence-mcp",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "TypeScript MCP stdio adapter for the open-source Literature Evidence Python engine",
   "type": "module",
   "bin": {
