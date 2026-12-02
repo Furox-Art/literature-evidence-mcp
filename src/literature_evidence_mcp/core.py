@@ -450,7 +450,7 @@ class ResearchClient:
             if span is not None:
                 matches.append({"span_id": item["span_id"], "section": item["section"],
                                 "paragraph_index": item["paragraph_index"],
-                                "sha256_text": item["sha256_text"],
+                                "sha256_text": item["sha256_text"], "text": item["text"],
                                 "offset_start": span[0], "offset_end": span[1]})
         status = ("TEXTUAL_MATCH_ONLY" if matches else
                   "NOT_VERIFIED_SOURCE_TRUNCATED" if full["truncated"] else "NOT_VERIFIED")
