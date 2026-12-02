@@ -315,7 +315,7 @@ class ResearchClient:
         except ProviderError as exc:
             return {"doi": doi, "status": "NOT_VERIFIED", "error": str(exc),
                     "checked_at": _utcnow(), "provider": "crossref"}
-        except (KeyError, TypeError, AttributeError) as exc:
+        except (KeyError, TypeError, AttributeError):
             return {"doi": doi, "status": "NOT_VERIFIED",
                     "error": "Crossref returned a record without the expected metadata",
                     "checked_at": _utcnow(), "provider": "crossref"}
