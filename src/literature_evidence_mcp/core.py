@@ -285,28 +285,40 @@ class ResearchClient:
 
     async def paper(self, doi: str) -> dict:
         doi = normalize_doi(doi)
-        crossref = await self._get(CROSSREF, "/works/" + quote(doi, safe=""))
-        return {"checked_at": _utcnow(), "paper": _as_paper(crossref["message"], "crossref"),
-                "raw_fields": {"type": crossref["message"].get("type"),
-                               "relation": crossref["message"].get("relation", {}),
-                               "update_to": crossref["message"].get("update-to", []),
-                               "license": crossref["message"].get("license", []),
-                               "link": crossref["message"].get("link", [])},
+        try:
+            record = (await self._get(CROSSREF, "/works/" + quote(doi, safe="")))["message"]
+            if not isinstance(record, dict):
+                raise TypeError("Crossref message was not an object")
+            paper = _as_paper(record, "crossref")
+            raw_fields = {"type": record.get("type"),
+                          "relation": record.get("relation", {}),
+                          "update_to": record.get("update-to", []),
+                          "license": record.get("license", []),
+                          "link": record.get("link", [])}
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ProviderError("Crossref returned a record without the expected metadata") from exc
+        return {"checked_at": _utcnow(), "paper": paper, "raw_fields": raw_fields,
                 "status": "METADATA_RETRIEVED_NOT_CONTENT_VERIFIED"}
 
     async def retraction(self, doi: str) -> dict:
         doi = normalize_doi(doi)
         try:
             item = (await self._get(CROSSREF, "/works/" + quote(doi, safe="")))["message"]
+            if not isinstance(item, dict):
+                raise TypeError("Crossref message was not an object")
+            # Crossref stores each relation on one side only: a notice carries
+            # "update-to" (this notice updates that work), while the updated work
+            # carries "updated-by". Reading only "update-to" misses retractions of
+            # the queried article entirely.
+            updates = _update_rows(item.get("update-to"))
+            updated_by = _update_rows(item.get("updated-by"))
         except ProviderError as exc:
             return {"doi": doi, "status": "NOT_VERIFIED", "error": str(exc),
                     "checked_at": _utcnow(), "provider": "crossref"}
-        # Crossref stores each relation on one side only: a notice carries
-        # "update-to" (this notice updates that work), while the updated work
-        # carries "updated-by". Reading only "update-to" misses retractions of
-        # the queried article entirely.
-        updates = _update_rows(item.get("update-to"))
-        updated_by = _update_rows(item.get("updated-by"))
+        except (KeyError, TypeError, AttributeError) as exc:
+            return {"doi": doi, "status": "NOT_VERIFIED",
+                    "error": "Crossref returned a record without the expected metadata",
+                    "checked_at": _utcnow(), "provider": "crossref"}
         retracted = any(x["type"] in RETR_TYPES for x in updated_by)
         notice = any(x["type"] in RETR_TYPES for x in updates)
         status = ("RETRACTION_REPORTED" if retracted else

@@ -136,6 +136,21 @@ async def test_crossref_not_found_returns_unverified():
             await client.paper("10.1234/nope")
 
 
+@pytest.mark.parametrize("payload", [{"status": "ok"}, {"message": None}, {"message": []}])
+@pytest.mark.asyncio
+async def test_crossref_unexpected_record_shape_fails_closed(payload):
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as http,
+        ResearchClient(http) as client,
+    ):
+        with pytest.raises(ProviderError):
+            await client.paper("10.1234/shape")
+        out = await client.retraction("10.1234/shape")
+        assert out["status"] == "NOT_VERIFIED"
+        assert "expected metadata" in out["error"]
+
+
 @pytest.mark.asyncio
 async def test_fixed_hosts_and_routes():
     async with (
