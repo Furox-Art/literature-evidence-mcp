@@ -1,5 +1,6 @@
 # Literature Evidence MCP
 
+[![npm version](https://img.shields.io/npm/v/literature-evidence-mcp.svg)](https://www.npmjs.com/package/literature-evidence-mcp)
 [![PyPI](https://img.shields.io/pypi/v/literature-evidence-mcp.svg)](https://pypi.org/project/literature-evidence-mcp/)
 
 An open-source **scientific literature and evidence provenance** MCP server.
