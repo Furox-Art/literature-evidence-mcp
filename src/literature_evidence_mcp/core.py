@@ -553,7 +553,7 @@ class EvidenceLedger:
                     if record.get("previous_hash") != prev or self._hash(record) != digest:
                         return {"status": "TAMPER_DETECTED", "line": count + 1}
                     prev, count = digest, count + 1
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count + 1}
         return {"status": "VALID", "count": count, "head": prev}
 
