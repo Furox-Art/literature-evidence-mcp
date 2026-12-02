@@ -349,7 +349,10 @@ class ResearchClient:
         import defusedxml.ElementTree as ET  # only used when this optional route is requested
         raw = await self._get(EUROPE_PMC,
                               f"/europepmc/webservices/rest/{pmcid}/fullTextXML", xml=True)
-        root = ET.fromstring(raw)
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            raise ProviderError("Provider returned malformed full-text XML") from exc
         title = " ".join(root.findtext(".//article-title", default="").split())
         # Preserve a stable, source-addressable section/paragraph location for each quote.
         # JATS sections may nest. Iterate paragraphs once to prevent double counting.

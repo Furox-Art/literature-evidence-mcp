@@ -213,6 +213,14 @@ async def test_fulltext_xml_with_provenance():
 
 
 @pytest.mark.asyncio
+async def test_fulltext_rejects_malformed_xml():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"<article><body>"))) as http, ResearchClient(http) as client:
+        with pytest.raises(ProviderError):
+            await client.fulltext("PMC12345")
+
+
+@pytest.mark.asyncio
 async def test_fulltext_rejects_entity_expansion():
     xml = b'''<!DOCTYPE x [<!ENTITY attack "exfil">]><article><body>
     <sec><p>&attack;</p></sec></body></article>'''
