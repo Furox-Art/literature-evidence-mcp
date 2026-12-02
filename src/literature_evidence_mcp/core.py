@@ -90,13 +90,15 @@ def _authors_crossref(record: dict) -> list[str]:
 def _as_paper(record: dict, provider: str) -> dict:
     if provider == "crossref":
         title = record.get("title") or []
-        dates = record.get("published", {}).get("date-parts", [[]])
-        year = dates[0][0] if dates and dates[0] else None
+        dates = (record.get("published") or {}).get("date-parts") or [[]]
+        year = (dates[0][0] if isinstance(dates, list) and dates
+                and isinstance(dates[0], list) and dates[0] else None)
+        container = record.get("container-title") or []
         return {"doi": (record.get("DOI") or "").lower() or None,
                 "doi_provider_value": record.get("DOI"),
                 "title": title[0] if isinstance(title, list) and title else None,
                 "year": year, "authors": _authors_crossref(record),
-                "journal": (record.get("container-title") or [None])[0],
+                "journal": container[0] if isinstance(container, list) and container else None,
                 "source": provider, "url": record.get("URL"), "abstract": None,
                 "source_id": record.get("DOI")}
     if provider == "openalex":

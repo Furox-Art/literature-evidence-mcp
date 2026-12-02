@@ -152,6 +152,22 @@ async def test_crossref_unexpected_record_shape_fails_closed(payload):
 
 
 @pytest.mark.asyncio
+async def test_crossref_malformed_bibliographic_shapes_yield_no_values():
+    payload = {"message": {"DOI": "10.1234/odd", "title": "not-a-list",
+                           "published": {"date-parts": "2020"},
+                           "container-title": "Some Journal"}}
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as http,
+        ResearchClient(http) as client,
+    ):
+        paper = (await client.paper("10.1234/odd"))["paper"]
+    assert paper["year"] is None
+    assert paper["journal"] is None
+    assert paper["title"] is None
+
+
+@pytest.mark.asyncio
 async def test_fixed_hosts_and_routes():
     async with (
         httpx.AsyncClient(
