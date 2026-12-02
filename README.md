@@ -1,5 +1,7 @@
 # Literature Evidence MCP
 
+[![PyPI](https://img.shields.io/pypi/v/literature-evidence-mcp.svg)](https://pypi.org/project/literature-evidence-mcp/)
+
 An open-source **scientific literature and evidence provenance** MCP server.
 
 > **Important:** v0.5.2 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
