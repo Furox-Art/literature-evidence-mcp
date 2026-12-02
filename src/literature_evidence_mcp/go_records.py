@@ -35,8 +35,9 @@ async def go_cached_papers(query: str, limit: int = 5, ttl_seconds: int = 3600) 
                 data = json.loads(cached.read_text(encoding="utf-8"))
             except (OSError, ValueError, UnicodeDecodeError):
                 data = {}
-            if (isinstance(data, dict) and time.time() - data.get("timestamp", 0) < ttl_seconds
-                    and isinstance(data.get("payload"), dict)):
+            if (isinstance(data, dict) and isinstance(data.get("payload"), dict)
+                    and isinstance(data.get("timestamp"), (int, float))
+                    and time.time() - data["timestamp"] < ttl_seconds):
                 return {**data["payload"], "cache_status": "LOCAL_UNVERIFIED_CACHE"}
         gate_file = root / "last-request.txt"
         try:

@@ -90,13 +90,15 @@ def _authors_crossref(record: dict) -> list[str]:
 def _as_paper(record: dict, provider: str) -> dict:
     if provider == "crossref":
         title = record.get("title") or []
-        dates = record.get("published", {}).get("date-parts", [[]])
-        year = dates[0][0] if dates and dates[0] else None
+        dates = (record.get("published") or {}).get("date-parts") or [[]]
+        year = (dates[0][0] if isinstance(dates, list) and dates
+                and isinstance(dates[0], list) and dates[0] else None)
+        container = record.get("container-title") or []
         return {"doi": (record.get("DOI") or "").lower() or None,
                 "doi_provider_value": record.get("DOI"),
                 "title": title[0] if isinstance(title, list) and title else None,
                 "year": year, "authors": _authors_crossref(record),
-                "journal": (record.get("container-title") or [None])[0],
+                "journal": container[0] if isinstance(container, list) and container else None,
                 "source": provider, "url": record.get("URL"), "abstract": None,
                 "source_id": record.get("DOI")}
     if provider == "openalex":
@@ -285,28 +287,40 @@ class ResearchClient:
 
     async def paper(self, doi: str) -> dict:
         doi = normalize_doi(doi)
-        crossref = await self._get(CROSSREF, "/works/" + quote(doi, safe=""))
-        return {"checked_at": _utcnow(), "paper": _as_paper(crossref["message"], "crossref"),
-                "raw_fields": {"type": crossref["message"].get("type"),
-                               "relation": crossref["message"].get("relation", {}),
-                               "update_to": crossref["message"].get("update-to", []),
-                               "license": crossref["message"].get("license", []),
-                               "link": crossref["message"].get("link", [])},
+        try:
+            record = (await self._get(CROSSREF, "/works/" + quote(doi, safe="")))["message"]
+            if not isinstance(record, dict):
+                raise TypeError("Crossref message was not an object")
+            paper = _as_paper(record, "crossref")
+            raw_fields = {"type": record.get("type"),
+                          "relation": record.get("relation", {}),
+                          "update_to": record.get("update-to", []),
+                          "license": record.get("license", []),
+                          "link": record.get("link", [])}
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ProviderError("Crossref returned a record without the expected metadata") from exc
+        return {"checked_at": _utcnow(), "paper": paper, "raw_fields": raw_fields,
                 "status": "METADATA_RETRIEVED_NOT_CONTENT_VERIFIED"}
 
     async def retraction(self, doi: str) -> dict:
         doi = normalize_doi(doi)
         try:
             item = (await self._get(CROSSREF, "/works/" + quote(doi, safe="")))["message"]
+            if not isinstance(item, dict):
+                raise TypeError("Crossref message was not an object")
+            # Crossref stores each relation on one side only: a notice carries
+            # "update-to" (this notice updates that work), while the updated work
+            # carries "updated-by". Reading only "update-to" misses retractions of
+            # the queried article entirely.
+            updates = _update_rows(item.get("update-to"))
+            updated_by = _update_rows(item.get("updated-by"))
         except ProviderError as exc:
             return {"doi": doi, "status": "NOT_VERIFIED", "error": str(exc),
                     "checked_at": _utcnow(), "provider": "crossref"}
-        # Crossref stores each relation on one side only: a notice carries
-        # "update-to" (this notice updates that work), while the updated work
-        # carries "updated-by". Reading only "update-to" misses retractions of
-        # the queried article entirely.
-        updates = _update_rows(item.get("update-to"))
-        updated_by = _update_rows(item.get("updated-by"))
+        except (KeyError, TypeError, AttributeError):
+            return {"doi": doi, "status": "NOT_VERIFIED",
+                    "error": "Crossref returned a record without the expected metadata",
+                    "checked_at": _utcnow(), "provider": "crossref"}
         retracted = any(x["type"] in RETR_TYPES for x in updated_by)
         notice = any(x["type"] in RETR_TYPES for x in updates)
         status = ("RETRACTION_REPORTED" if retracted else
@@ -337,7 +351,10 @@ class ResearchClient:
         import defusedxml.ElementTree as ET  # only used when this optional route is requested
         raw = await self._get(EUROPE_PMC,
                               f"/europepmc/webservices/rest/{pmcid}/fullTextXML", xml=True)
-        root = ET.fromstring(raw)
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            raise ProviderError("Provider returned malformed full-text XML") from exc
         title = " ".join(root.findtext(".//article-title", default="").split())
         # Preserve a stable, source-addressable section/paragraph location for each quote.
         # JATS sections may nest. Iterate paragraphs once to prevent double counting.
@@ -435,7 +452,7 @@ class ResearchClient:
             if span is not None:
                 matches.append({"span_id": item["span_id"], "section": item["section"],
                                 "paragraph_index": item["paragraph_index"],
-                                "sha256_text": item["sha256_text"],
+                                "sha256_text": item["sha256_text"], "text": item["text"],
                                 "offset_start": span[0], "offset_end": span[1]})
         status = ("TEXTUAL_MATCH_ONLY" if matches else
                   "NOT_VERIFIED_SOURCE_TRUNCATED" if full["truncated"] else "NOT_VERIFIED")
@@ -553,7 +570,7 @@ class EvidenceLedger:
                     if record.get("previous_hash") != prev or self._hash(record) != digest:
                         return {"status": "TAMPER_DETECTED", "line": count + 1}
                     prev, count = digest, count + 1
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count + 1}
         return {"status": "VALID", "count": count, "head": prev}
 

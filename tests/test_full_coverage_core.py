@@ -210,3 +210,7 @@ def test_ledger_exception_branches(tmp_path, monkeypatch):
     assert ledger.verify()["status"] == "TAMPER_DETECTED"
     ledger.file.write_text('{"kind": "missing_entry_hash"}\n')
     assert ledger.verify()["status"] == "TAMPER_OR_CORRUPTION_DETECTED"
+    ledger.file.write_text('"just a string"\n')
+    assert ledger.verify()["status"] == "TAMPER_OR_CORRUPTION_DETECTED"
+    ledger.file.write_text("123\n")
+    assert ledger.verify()["status"] == "TAMPER_OR_CORRUPTION_DETECTED"

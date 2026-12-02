@@ -136,6 +136,37 @@ async def test_crossref_not_found_returns_unverified():
             await client.paper("10.1234/nope")
 
 
+@pytest.mark.parametrize("payload", [{"status": "ok"}, {"message": None}, {"message": []}])
+@pytest.mark.asyncio
+async def test_crossref_unexpected_record_shape_fails_closed(payload):
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as http,
+        ResearchClient(http) as client,
+    ):
+        with pytest.raises(ProviderError):
+            await client.paper("10.1234/shape")
+        out = await client.retraction("10.1234/shape")
+        assert out["status"] == "NOT_VERIFIED"
+        assert "expected metadata" in out["error"]
+
+
+@pytest.mark.asyncio
+async def test_crossref_malformed_bibliographic_shapes_yield_no_values():
+    payload = {"message": {"DOI": "10.1234/odd", "title": "not-a-list",
+                           "published": {"date-parts": "2020"},
+                           "container-title": "Some Journal"}}
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))) as http,
+        ResearchClient(http) as client,
+    ):
+        paper = (await client.paper("10.1234/odd"))["paper"]
+    assert paper["year"] is None
+    assert paper["journal"] is None
+    assert paper["title"] is None
+
+
 @pytest.mark.asyncio
 async def test_fixed_hosts_and_routes():
     async with (
@@ -195,6 +226,14 @@ async def test_fulltext_xml_with_provenance():
         assert out["truncated"] is False
         with pytest.raises(ValueError):
             await client.fulltext("http://evil.test/")
+
+
+@pytest.mark.asyncio
+async def test_fulltext_rejects_malformed_xml():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"<article><body>"))) as http, ResearchClient(http) as client:
+        with pytest.raises(ProviderError):
+            await client.fulltext("PMC12345")
 
 
 @pytest.mark.asyncio

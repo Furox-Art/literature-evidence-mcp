@@ -198,6 +198,7 @@ async def test_source_quote_matches_abstract_table_and_figure_text():
     assert abstract["status"] == "TEXTUAL_MATCH_ONLY"
     assert abstract["matched_spans"][0]["section"] == "Abstract"
     assert abstract["matched_spans"][0]["span_id"] == "PMC100:p1"
+    assert "Background sentence in abstract" in abstract["matched_spans"][0]["text"]
     assert table["status"] == "TEXTUAL_MATCH_ONLY"
     assert table["matched_spans"][0]["section"] == "Table 1"
     assert figure["status"] == "TEXTUAL_MATCH_ONLY"
