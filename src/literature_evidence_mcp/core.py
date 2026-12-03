@@ -415,8 +415,10 @@ class ResearchClient:
                 if id(paragraph) not in emitted:
                     emitted.add(id(paragraph))
                     add_segment("".join(paragraph.itertext()), label)
-            add_segment(" ".join("".join(table.itertext()) for table in wrapper.iter("table")),
-                        label)
+            # Separate cells without splitting words around inline markup.
+            add_segment(" ".join("".join(cell.itertext())
+                                 for table in wrapper.iter("table")
+                                 for cell in table.iter() if cell.tag in {"th", "td"}), label)
         for figure in root.iter("fig"):
             label = float_label(figure, "Figure")
             for paragraph in figure.iter("p"):

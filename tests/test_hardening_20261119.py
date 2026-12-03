@@ -3,6 +3,7 @@ full-text quote scanning beyond body paragraphs (abstracts, tables, figures)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import httpx
@@ -162,7 +163,9 @@ FLOAT_XML = (
     b'</article-meta></front>'
     b'<body><sec><title>Methods</title><p>Body paragraph one.</p></sec></body>'
     b'<back><table-wrap><label>Table 1</label><caption><p>Caption of table.</p></caption>'
-    b'<table><tr><td>Cell value alpha</td>\n<td>Cell value beta</td></tr></table>'
+    b'<table><thead><tr><th>Header alpha</th>\n<th>Header beta</th></tr></thead>\n'
+    b'<tbody><tr><td>Cell value al<italic>ph</italic>a</td>\n'
+    b'<td>Cell value beta</td></tr></tbody></table>'
     b'<table-wrap-foot><p>Footnote of table.</p></table-wrap-foot></table-wrap>'
     b'<fig><label>Figure 1</label><caption><p>Caption of figure.</p></caption></fig>'
     b'</back></article>'
@@ -174,24 +177,36 @@ def _xml_client(xml):
         lambda request: httpx.Response(200, content=xml)))
 
 
-async def test_fulltext_scans_abstract_table_and_figure_caption():
-    async with _xml_client(FLOAT_XML) as http, ResearchClient(http) as client:
+@pytest.mark.parametrize("separator", [b"\n  ", b""])
+async def test_fulltext_scans_abstract_table_and_figure_caption(separator):
+    xml = FLOAT_XML.replace(b"\n", separator)
+    async with _xml_client(xml) as http, ResearchClient(http) as client:
         out = await client.fulltext("PMC100")
     pairs = [(span["section"], span["text"]) for span in out["spans"]]
     assert ("Abstract", "Background sentence in abstract.") in pairs
     assert ("Methods", "Body paragraph one.") in pairs
     assert ("Table 1", "Caption of table.") in pairs
     assert ("Table 1", "Footnote of table.") in pairs
-    assert ("Table 1", "Cell value alpha Cell value beta") in pairs
+    assert ("Table 1", "Header alpha Header beta Cell value alpha Cell value beta") in pairs
     assert ("Figure 1", "Caption of figure.") in pairs
     assert out["paragraph_count"] == 6
     assert [span["span_id"] for span in out["spans"]] == [
         f"PMC100:p{index}" for index in range(1, 7)]
     assert out["truncated"] is False
-
-
-async def test_source_quote_matches_abstract_table_and_figure_text():
+    assert out["status"] == "FULLTEXT_ACCESSED_NOT_SCIENTIFICALLY_VERIFIED"
+    assert out["sha256_xml"] == hashlib.sha256(xml).hexdigest()
+    for span in out["spans"]:
+        assert out["content"][span["offset_start"]:span["offset_end"]] == span["text"]
+        assert span["sha256_text"] == hashlib.sha256(span["text"].encode()).hexdigest()
     async with _xml_client(FLOAT_XML) as http, ResearchClient(http) as client:
+        formatted = await client.fulltext("PMC100")
+    assert out["spans"] == formatted["spans"]
+    assert out["content"] == formatted["content"]
+
+
+@pytest.mark.parametrize("separator", [b"\n  ", b""])
+async def test_source_quote_matches_abstract_table_and_figure_text(separator):
+    async with _xml_client(FLOAT_XML.replace(b"\n", separator)) as http, ResearchClient(http) as client:
         abstract = await client.source_quote("PMC100", "Background sentence in abstract")
         table = await client.source_quote("PMC100", "Cell value alpha")
         figure = await client.source_quote("PMC100", "Caption of figure")
@@ -203,6 +218,49 @@ async def test_source_quote_matches_abstract_table_and_figure_text():
     assert table["matched_spans"][0]["section"] == "Table 1"
     assert figure["status"] == "TEXTUAL_MATCH_ONLY"
     assert figure["matched_spans"][0]["section"] == "Figure 1"
+
+
+@pytest.mark.parametrize("separator", [b"\n  ", b""])
+@pytest.mark.parametrize(("quote", "status"), [
+    ("Cell value alpha", "TEXTUAL_MATCH_ONLY"),
+    ("Header alpha", "TEXTUAL_MATCH_ONLY"),
+    ("Header beta Cell value alpha", "TEXTUAL_MATCH_ONLY"),
+    ("alphaCell", "NOT_VERIFIED"),
+    ("Header alphaHeader betaCell value alphaCell value beta", "NOT_VERIFIED"),
+    ("Cell value al ph a", "NOT_VERIFIED"),
+])
+async def test_table_quote_cell_boundaries(separator, quote, status):
+    xml = FLOAT_XML.replace(b"\n", separator)
+    async with _xml_client(xml) as http, ResearchClient(http) as client:
+        result = await client.source_quote("PMC100", quote)
+    assert result["status"] == status
+    assert result["scientific_claim_verified"] is False
+    assert result["retrieval_truncated"] is False
+    assert result["xml_sha256"] == hashlib.sha256(xml).hexdigest()
+    if status == "TEXTUAL_MATCH_ONLY":
+        match, = result["matched_spans"]
+        assert match["span_id"] == "PMC100:p5"
+        assert match["section"] == "Table 1"
+        assert match["text"][match["offset_start"]:match["offset_end"]] == quote
+        assert match["sha256_text"] == hashlib.sha256(match["text"].encode()).hexdigest()
+    else:
+        assert result["matched_spans"] == []
+
+
+async def test_fulltext_table_truncation_keeps_whole_spans():
+    async with _xml_client(FLOAT_XML.replace(b"\n", b"")) as http, ResearchClient(http) as client:
+        full = await client.fulltext("PMC100")
+        table_end = full["spans"][4]["offset_end"]
+        exact = await client.fulltext("PMC100", max_chars=table_end)
+        short = await client.fulltext("PMC100", max_chars=table_end - 1)
+        quote = await client.source_quote("PMC100", "Cell value alpha", max_chars=table_end - 1)
+    assert exact["spans"] == full["spans"][:5]
+    assert exact["content"] == full["content"][:table_end]
+    assert short["spans"] == full["spans"][:4]
+    assert exact["paragraph_count"] == short["paragraph_count"] == 6
+    assert exact["truncated"] is short["truncated"] is True
+    assert quote["status"] == "NOT_VERIFIED_SOURCE_TRUNCATED"
+    assert quote["scientific_claim_verified"] is False
 
 
 async def test_source_quote_max_chars_is_configurable():

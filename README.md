@@ -29,6 +29,8 @@ An open-source **scientific literature and evidence provenance** MCP server.
 | `export_evidence` | Append local hash-chained JSONL evidence record with cross-process file locking. |
 | `verify_evidence_ledger` | Integrity check detects modified rows; cannot detect wholesale replacement/truncation without an external signed anchor. |
 
+**Unreleased source fix:** full-text table extraction separates `th`/`td` cells with whitespace, independent of XML formatting, while keeping inline text within each cell together. Quote matches remain textual only; offsets and hashes describe the extracted text, not scientific validity.
+
 ## Install and run
 
 Requires Python 3.11 or later.
@@ -251,6 +253,8 @@ python -m pip install literature-evidence-mcp
 npm install -g literature-evidence-mcp
 literature-evidence-mcp-ts
 ```
+
+**Unreleased source fix:** the stdio adapter closes its Python child when host stdin reaches EOF (including during startup), or on SIGINT/SIGTERM. Shutdown is idempotent and still closes Python if the stdio handle fails to close; stdin is left to the MCP transport, not drained during startup.
 
 Or, from a checked-out repository:
 
