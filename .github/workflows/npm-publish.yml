@@ -1,0 +1,96 @@
+name: Publish to npm
+
+# Publishes the TypeScript adapter in packages/npm to npm through trusted
+# publishing (OIDC): the job exchanges this workflow's OIDC identity for a
+# short-lived publish credential, so no long-lived NPM_TOKEN secret exists.
+# One-time npmjs.com setup: package literature-evidence-mcp -> Trusted
+# Publisher -> GitHub Actions: owner Furox-Art, repository
+# literature-evidence-mcp, workflow file npm-publish.yml, environment npm.
+# Configurations created after 2026-09-03 default to stage-only, so the
+# "npm publish" allowed action must be ticked explicitly; otherwise a run
+# only stages the tarball and never publishes it.
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish to npm via trusted OIDC
+    # GitHub fires `release: published` for prereleases too; prereleases stay
+    # GitHub-only so an installable prerelease can never land on npm.
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require the release commit to be on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::release commit $(git rev-parse HEAD) is not an ancestor of origin/main"
+            exit 1
+          }
+
+      - name: Set up Node.js and npm registry
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Use npm with Trusted Publishing support
+        run: npm install --global npm@11.15.0
+
+      - name: Verify release tag and version lockstep
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node - <<'JS'
+          const { readFileSync } = require("node:fs");
+
+          const pkg = JSON.parse(readFileSync("packages/npm/package.json", "utf8"));
+          const pyproject = readFileSync("pyproject.toml", "utf8");
+          const projectSection = pyproject
+            .split(/^\[/m)
+            .find((section) => section.startsWith("project]"));
+          if (!projectSection) {
+            throw new Error("pyproject.toml has no [project] table");
+          }
+          const versionMatch = projectSection.match(/^version\s*=\s*"([^"]+)"\s*$/m);
+          if (!versionMatch) {
+            throw new Error("pyproject.toml [project] table has no version");
+          }
+          const pyprojectVersion = versionMatch[1];
+
+          if (pkg.version !== pyprojectVersion) {
+            throw new Error(
+              `version drift: pyproject ${pyprojectVersion} vs package.json ${pkg.version}`
+            );
+          }
+          const tag = process.env.RELEASE_TAG;
+          if (tag !== `v${pkg.version}`) {
+            throw new Error(`release tag ${JSON.stringify(tag)} does not match v${pkg.version}`);
+          }
+          console.log(`Validated ${pkg.name} ${pkg.version} against tag ${tag}`);
+          JS
+
+      - name: Install adapter dependencies
+        working-directory: packages/npm
+        run: npm ci
+
+      - name: Publish using GitHub OIDC (no npm token)
+        working-directory: packages/npm
+        run: npm publish --provenance --access public

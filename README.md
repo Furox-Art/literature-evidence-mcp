@@ -238,9 +238,11 @@ pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing -
 - Provider disagreements and source provenance from v0.3.1 remain visible. No metadata consistency check or DOI format validation is a scientific truth verdict.
 - **Quality gate unchanged:** 100% statement and branch coverage across Python 3.11, 3.12 and 3.13, including DOI normalization and all error paths.
 
-## Node.js / TypeScript MCP adapter (v0.5.2)
+## Node.js / TypeScript MCP adapter (repository v0.5.2; npm serves 0.5.1)
 
 An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.2), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
+
+The adapter in this repository is version 0.5.2, but the npm registry currently serves adapter 0.5.1, so `npm install -g literature-evidence-mcp` installs 0.5.1 until the next stable GitHub Release. Starting with that release, the [`npm-publish.yml`](.github/workflows/npm-publish.yml) workflow publishes the adapter automatically through npm Trusted Publishing (the one-time trusted-publisher registration is documented in the workflow header).
 
 Install the adapter (Python 3.11+ and Node.js 22+ are both required):
 
@@ -268,8 +270,9 @@ native/go_sources and native/cpp_meta. Their explicit MCP endpoints are
 rust_locate_quote, go_parallel_provider_status and cpp_fixed_effect_meta.
 They are optional: an unavailable component returns NATIVE_NOT_INSTALLED,
 and the original Python scientific pipeline remains unchanged. The TypeScript
-MCP bridge dynamically discovers the now 35 Python tools. There is NO npm
-registry publication in this change.
+MCP bridge dynamically discovers the now 35 Python tools. Before v0.5.0 there
+was no npm registry publication; npm publishing of the adapter starts with the
+next stable release (see the Node.js adapter section).
 
 Rust matches source text, not research claims. Go probes availability of three
 fixed API endpoints concurrently, not research quality. C++ computes fixed-effect
@@ -301,7 +304,9 @@ are NOT automatically established. See docs/review-science-coverage.md.
 
 The CI enforces 100% Python statement/branch coverage, 100% TypeScript
 line/branch/function coverage, strict Rust/Go/C++ native gates, plus
-Windows and macOS native build checks. No npm registry publication.
+Windows and macOS native build checks. No npm registry publication was
+automated for the v0.5 change itself; the adapter publishes automatically
+from the next stable release.
 
 ## External independent labeled benchmark (SciFact + EvidenceBench)
 
@@ -313,7 +318,7 @@ independent rank-bm25 and lexical baselines, paper/claim-cluster bootstrap
 confidence intervals, and explicit absence of semantic claim predictions.
 Original raw copyrighted/licensed papers and annotations are NOT stored in
 the repository. CI recreates both published **aggregated** reports byte-for-byte.
-No npm registry publication is performed.
+No npm registry publication is performed by this benchmark.
 
 ## Open-corpus SciFact retrieval evaluation
 
@@ -333,7 +338,7 @@ python -m pip install -e '.[retrieval]'
 
 Without that optional extra, the tool remains discoverable but returns
 `OPTIONAL_BM25_NOT_INSTALLED`. No automatic installation or npm publication
-takes place. See [usage, input restrictions and scientific cautions](docs/bm25_evidence_ranking.md).
+takes place in this change. See [usage, input restrictions and scientific cautions](docs/bm25_evidence_ranking.md).
 
 ## Experimental offline claim/evidence NLI (MCP tool 34 of 35)
 
@@ -354,7 +359,8 @@ source rationales; neither scientific reliability nor end-to-end
 retrieval performance is established.
 
 [Full scientific protocol, reproducibility and limitations](docs/nli_scientific_validation.md).
-Optional local dependency: `pip install -e '.[nli]'`. No npm publication.
+Optional local dependency: `pip install -e '.[nli]'`. The NLI model files and
+dependency are not distributed through npm.
 
 
 ## HealthVer three-class scientific validation (external held-out labels)
@@ -397,7 +403,7 @@ clinically reliable or a scientific truth verifier.
 [Two-dataset protocol, test artifacts, and opt-in usage](docs/nli_challenger_comparison.md).
 
 A third, explicitly exploratory [HealthFC syntax-only question normalization audit](docs/healthfc_syntax_only_audit.md) uses only 511 conservatively transformed questions; 239 are excluded and meaning equivalence is **not expert-verified**. On this unreviewed subset, FEVER/ANLI accuracy was **70.25%** versus original **59.30%**; this is **not confirmatory superiority**. Original/transformed CC BY-NC-ND texts are not published.
-No npm registry publication.
+No npm registry publication accompanies this audit.
 
 ## Related projects
 
