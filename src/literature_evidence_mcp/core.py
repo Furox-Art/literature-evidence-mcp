@@ -380,6 +380,21 @@ class ResearchClient:
                     return text
             return default
 
+        def text_outside_paragraphs(element: Any) -> str:
+            """Text of ``element`` with every ``<p>`` subtree removed.
+
+            A paragraph nested inside a table cell is already emitted above as
+            its own span; joining ``itertext()`` again would count the same
+            passage twice, inflate ``paragraph_count`` and make one source
+            location report two matches.
+            """
+            parts = [element.text or ""]
+            for child in element:
+                if child.tag != "p":
+                    parts.append(text_outside_paragraphs(child))
+                parts.append(child.tail or "")
+            return "".join(parts)
+
         body = root.find(".//body")
         # Abstracts sit in front matter, outside <body>; scan them explicitly.
         for abstract in root.iter("abstract"):
@@ -416,7 +431,7 @@ class ResearchClient:
                     emitted.add(id(paragraph))
                     add_segment("".join(paragraph.itertext()), label)
             # Separate cells without splitting words around inline markup.
-            add_segment(" ".join("".join(cell.itertext())
+            add_segment(" ".join(text_outside_paragraphs(cell)
                                  for table in wrapper.iter("table")
                                  for cell in table.iter() if cell.tag in {"th", "td"}), label)
         for figure in root.iter("fig"):

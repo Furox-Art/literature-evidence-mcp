@@ -29,7 +29,7 @@ An open-source **scientific literature and evidence provenance** MCP server.
 | `export_evidence` | Append local hash-chained JSONL evidence record with cross-process file locking. |
 | `verify_evidence_ledger` | Integrity check detects modified rows; cannot detect wholesale replacement/truncation without an external signed anchor. |
 
-**Unreleased source fix:** full-text table extraction separates `th`/`td` cells with whitespace, independent of XML formatting, while keeping inline text within each cell together. Quote matches remain textual only; offsets and hashes describe the extracted text, not scientific validity.
+**Unreleased source fix:** full-text table extraction separates `th`/`td` cells with whitespace, independent of XML formatting, while keeping inline text within each cell together. A paragraph nested inside a table cell is emitted once, as its own span, and is no longer repeated inside the joined cell text, so `paragraph_count` and `verify_source_quote` matches describe one source passage rather than two. Quote matches remain textual only; offsets and hashes describe the extracted text, not scientific validity.
 
 ## Install and run
 

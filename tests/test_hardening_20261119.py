@@ -319,6 +319,32 @@ async def test_fulltext_abstract_inside_body_is_emitted_once():
     assert pairs == [("Abstract", "Abstract inside body."), ("S", "Regular paragraph.")]
 
 
+async def test_paragraph_nested_in_a_table_cell_is_not_counted_twice():
+    """A <p> inside a <td> is one passage, not a paragraph plus cell text.
+
+    Joining cell itertext() re-emitted the paragraph text, inflating
+    paragraph_count and making source_quote report two locations for a single
+    source passage.
+    """
+    xml = (b'<article><body><sec><title>Results</title>'
+           b'<table-wrap><label>Table 1</label>'
+           b'<table><tbody><tr><th>Arm</th>'
+           b'<td><p>Median survival was 14 months</p></td>'
+           b'<td><p><italic>Nested</italic> markup kept</p> tail text</td>'
+           b'</tr></tbody></table></table-wrap>'
+           b'</sec></body></article>')
+    async with _xml_client(xml) as http, ResearchClient(http) as client:
+        out = await client.fulltext("PMC104")
+        quote = await client.source_quote("PMC104", "Median survival was 14 months")
+    pairs = [(span["section"], span["text"]) for span in out["spans"]]
+    assert pairs == [("Results", "Median survival was 14 months"),
+                     ("Results", "Nested markup kept"),
+                     ("Table 1", "Arm tail text")]
+    assert out["paragraph_count"] == 3
+    assert quote["status"] == "TEXTUAL_MATCH_ONLY"
+    assert [match["span_id"] for match in quote["matched_spans"]] == ["PMC104:p1"]
+
+
 async def test_server_verify_source_quote_forwards_max_chars(monkeypatch):
     seen = {}
 
