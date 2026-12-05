@@ -12,8 +12,8 @@ abstract: >-
 authors:
   - family-names: "Furox"
     given-names: "Art"
-version: 0.5.3
-date-released: "2026-12-03"
+version: 0.5.4
+date-released: "2026-12-05"
 license: Apache-2.0
 repository-code: "https://github.com/Furox-Art/literature-evidence-mcp"
 url: "https://github.com/Furox-Art/literature-evidence-mcp"

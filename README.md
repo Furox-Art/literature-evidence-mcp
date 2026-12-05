@@ -5,9 +5,9 @@
 
 An open-source **scientific literature and evidence provenance** MCP server.
 
-> **Important:** v0.5.3 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
+> **Important:** v0.5.4 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
 
-## Core features (v0.3 baseline, retained in v0.5.3)
+## Core features (v0.3 baseline, retained in v0.5.4)
 
 | MCP tool | Status / guarantee |
 | --- | --- |
@@ -240,13 +240,13 @@ pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing -
 - Provider disagreements and source provenance from v0.3.1 remain visible. No metadata consistency check or DOI format validation is a scientific truth verdict.
 - **Quality gate unchanged:** 100% statement and branch coverage across Python 3.11, 3.12 and 3.13, including DOI normalization and all error paths.
 
-## Node.js / TypeScript MCP adapter (repository v0.5.3; npm serves 0.5.3)
+## Node.js / TypeScript MCP adapter (repository v0.5.4; npm serves 0.5.3 until the v0.5.4 release publishes)
 
-An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.3), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
+An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.4), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
 
-The adapter in this repository is version 0.5.3, and npm serves 0.5.3: the stable v0.5.3 GitHub Release ran [`npm-publish.yml`](.github/workflows/npm-publish.yml), which publishes the adapter through npm Trusted Publishing with a signed provenance attestation (the one-time trusted-publisher registration is documented in the workflow header).
+The adapter in this repository is version 0.5.4, while the npm registry currently serves adapter 0.5.3, so `npm install -g literature-evidence-mcp` installs 0.5.3 until the v0.5.4 stable GitHub Release publishes the adapter. The [`npm-publish.yml`](.github/workflows/npm-publish.yml) workflow runs automatically on a stable release and publishes the adapter through npm Trusted Publishing with a signed provenance attestation (the one-time trusted-publisher registration is documented in the workflow header; if it was still missing when the release fired, re-run the `npm-publish` job from the Actions tab).
 
-PyPI is published by [`release.yml`](.github/workflows/release.yml): pushing a `v*` tag first runs the full test suite with the 100% coverage gate on the tagged commit, then uploads the tested distributions with `pypa/gh-action-pypi-publish` through PyPI Trusted Publishing — the publish job holds `id-token: write` and exchanges the workflow's OIDC identity for a short-lived upload token, so no long-lived PyPI token secret exists. `workflow_dispatch` is a recovery path for a tag ref only (for example `gh workflow run release.yml --ref v0.5.3`): the publish job refuses any run whose ref is not a tag, whose tag is not exactly `v` plus the `pyproject.toml` version, or whose commit is not an ancestor of `origin/main`.
+PyPI is published by [`release.yml`](.github/workflows/release.yml): pushing a `v*` tag first runs the full test suite with the 100% coverage gate on the tagged commit, then uploads the tested distributions with `pypa/gh-action-pypi-publish` through PyPI Trusted Publishing — the publish job holds `id-token: write` and exchanges the workflow's OIDC identity for a short-lived upload token, so no long-lived PyPI token secret exists. `workflow_dispatch` is a recovery path for a tag ref only (for example `gh workflow run release.yml --ref v0.5.4`): the publish job refuses any run whose ref is not a tag, whose tag is not exactly `v` plus the `pyproject.toml` version, or whose commit is not an ancestor of `origin/main`.
 
 Install the adapter (Python 3.11+ and Node.js 22+ are both required):
 

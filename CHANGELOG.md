@@ -3,6 +3,14 @@
 Release notes for literature-evidence-mcp. Versions before 0.5.1 were not
 tracked in this file.
 
+## 0.5.4 - 2026-12-05
+
+### Changed
+
+- Version-only release: the engine and adapter code are unchanged from 0.5.3.
+  The bump lets the stable v0.5.4 GitHub Release run `npm-publish.yml` again,
+  which republishes the TypeScript adapter so npm serves 0.5.4.
+
 ## 0.5.3 - 2026-12-03
 
 ### Changed

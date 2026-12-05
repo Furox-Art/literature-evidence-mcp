@@ -10,7 +10,7 @@ import type { Tool, JsonSchemaType } from '@modelcontextprotocol/server';
  * manifest and fails when the two drift, so a release bump cannot silently
  * leave the adapter reporting an older identity to every connected host.
  */
-export const ADAPTER_VERSION = '0.5.3';
+export const ADAPTER_VERSION = '0.5.4';
 
 /** Forwards MCP tool calls without interpreting bibliographic or scientific evidence. */
 export function registerBackendTools(

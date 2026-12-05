@@ -13,7 +13,7 @@ abstract or citation alone, and its methodology checks are screening aids, not
 formal risk-of-bias judgments. Search results are non-exhaustive, and absence of
 a retraction notice is not a clearance certificate.
 
-The current release is v0.5.3. It requires Python 3.11 or later and is published
+The current release is v0.5.4. It requires Python 3.11 or later and is published
 on PyPI:
 
 ```bash
