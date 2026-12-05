@@ -246,6 +246,8 @@ An optional **TypeScript v2 MCP stdio front end** is available under [`packages/
 
 The adapter in this repository is version 0.5.3, and npm serves 0.5.3: the stable v0.5.3 GitHub Release ran [`npm-publish.yml`](.github/workflows/npm-publish.yml), which publishes the adapter through npm Trusted Publishing with a signed provenance attestation (the one-time trusted-publisher registration is documented in the workflow header).
 
+PyPI is published by [`release.yml`](.github/workflows/release.yml): pushing a `v*` tag first runs the full test suite with the 100% coverage gate on the tagged commit, then uploads the tested distributions with `pypa/gh-action-pypi-publish` through PyPI Trusted Publishing — the publish job holds `id-token: write` and exchanges the workflow's OIDC identity for a short-lived upload token, so no long-lived PyPI token secret exists. `workflow_dispatch` is a recovery path for a tag ref only (for example `gh workflow run release.yml --ref v0.5.3`): the publish job refuses any run whose ref is not a tag, whose tag is not exactly `v` plus the `pyproject.toml` version, or whose commit is not an ancestor of `origin/main`.
+
 Install the adapter (Python 3.11+ and Node.js 22+ are both required):
 
 ```sh
