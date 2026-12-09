@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import math
 import os
 
 
@@ -44,7 +45,15 @@ def cpp_fixed_effect_meta_analysis(studies: list[dict]) -> dict:
                 or not isinstance(estimate, (int, float))
                 or not isinstance(se, (int, float))):
             raise TypeError("estimate and standard_error must be numeric")
-        pairs.append((float(estimate), float(se)))
+        try:
+            estimate_f, se_f = float(estimate), float(se)
+        except OverflowError:
+            raise ValueError("estimate and standard_error must be finite") from None
+        if not math.isfinite(estimate_f) or not math.isfinite(se_f):
+            raise ValueError("estimate and standard_error must be finite")
+        if se_f <= 0:
+            raise ValueError("standard_error must be positive")
+        pairs.append((estimate_f, se_f))
     try:
         extension = importlib.import_module("literature_evidence_cpp")
     except ModuleNotFoundError as exc:
@@ -71,7 +80,15 @@ def cpp_random_effects_meta(studies: list[dict], leave_one_out: bool = False) ->
         effect, se = study.get("estimate"), study.get("standard_error")
         if isinstance(effect, bool) or isinstance(se, bool) or not isinstance(effect, (int, float)) or not isinstance(se, (int, float)):
             raise TypeError("Numeric estimates and SEs required")
-        pairs.append((float(effect), float(se)))
+        try:
+            effect_f, se_f = float(effect), float(se)
+        except OverflowError:
+            raise ValueError("estimate and standard_error must be finite") from None
+        if not math.isfinite(effect_f) or not math.isfinite(se_f):
+            raise ValueError("estimate and standard_error must be finite")
+        if se_f <= 0:
+            raise ValueError("standard_error must be positive")
+        pairs.append((effect_f, se_f))
     if leave_one_out and not 4 <= len(pairs) <= 1000:
         raise ValueError("Leave-one-out requires 4-1000 studies")
     try:

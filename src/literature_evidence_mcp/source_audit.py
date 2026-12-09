@@ -37,6 +37,9 @@ def audit_pmc_paragraph_evidence(
     for item in spans:
         if not isinstance(item, dict) or not isinstance(item.get("text"), str):
             raise TypeError("Invalid paragraph record")
+        for required_field in ("span_id", "section", "paragraph_index"):
+            if required_field not in item:
+                raise TypeError(f"Invalid paragraph record: missing {required_field!r}")
         expected = hashlib.sha256(item["text"].encode("utf-8")).hexdigest()
         if item.get("sha256_text") != expected:
             raise ValueError("Paragraph content/hash mismatch")

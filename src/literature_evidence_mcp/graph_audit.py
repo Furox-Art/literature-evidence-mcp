@@ -30,6 +30,7 @@ def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]
             raise ValueError("Known paper IDs and edge evidence required")
         graph[cited].append((citing, source))
     alerts = []
+    seen_notices: set[tuple[str, str, str]] = set()
     for notice in notices:
         if not isinstance(notice, dict):
             raise TypeError("Notices must be objects")
@@ -40,6 +41,10 @@ def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]
         source = notice.get("source_id")
         if not isinstance(source, str) or not source:
             raise ValueError("Notice source required")
+        notice_key = (root, notice["kind"], source)
+        if notice_key in seen_notices:
+            continue
+        seen_notices.add(notice_key)
         seen = {root}
         pending: deque[tuple[str, list[str]]] = deque([(root, [])])
         while pending:

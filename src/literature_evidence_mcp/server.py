@@ -5,6 +5,7 @@ Deliberately refuses to synthesize scientific truth from bibliographic metadata.
 from __future__ import annotations
 
 import os
+import unicodedata
 
 from mcp.server import MCPServer
 
@@ -80,7 +81,7 @@ async def verify_citation(doi: str, claimed_title: str) -> dict:
     async with ResearchClient() as researcher:
         record = await researcher.paper(doi)
     authoritative_title = record["paper"].get("title") or ""
-    compact = lambda v: " ".join(v.casefold().split()).strip(" .")
+    compact = lambda v: " ".join(unicodedata.normalize("NFC", v).casefold().split()).strip(" .")
     equal = compact(authoritative_title) == compact(claimed_title)
     return {"doi": normalize_doi(doi), "status": "BIBLIOGRAPHIC_MATCH" if equal else "TITLE_MISMATCH",
             "claimed_title": claimed_title, "crossref_title": authoritative_title,
@@ -310,7 +311,14 @@ def main() -> None:
         raise ValueError("MCP_TRANSPORT must be stdio or streamable-http")
     if transport == "streamable-http":
         # Localhost only by default. Do not expose remotely without an auth/reverse proxy.
-        mcp.run(transport="streamable-http", host="127.0.0.1", port=int(os.getenv("MCP_PORT", "8000")))
+        raw_port = os.getenv("MCP_PORT", "8000")
+        try:
+            port = int(raw_port)
+        except ValueError:
+            raise ValueError(f"MCP_PORT must be an integer, got {raw_port!r}") from None
+        if not 1 <= port <= 65535:
+            raise ValueError(f"MCP_PORT must be between 1 and 65535, got {port}")
+        mcp.run(transport="streamable-http", host="127.0.0.1", port=port)
     else:
         mcp.run()
 

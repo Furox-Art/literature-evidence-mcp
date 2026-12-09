@@ -39,7 +39,7 @@ def risk_of_bias_review(framework: str, study_id: str, outcome: str, reviewers: 
                 raise ValueError(f"Human rationale required: {domain}")
             if not isinstance(mark.get("source_id"), str) or not mark["source_id"].strip():
                 raise ValueError(f"Source attribution required: {domain}")
-    if ids[0] == ids[1]:
+    if ids[0].strip() == ids[1].strip():
         raise ValueError("Independent reviewer identities required")
     disagreements = [domain for domain in DOMAINS[framework]
                      if reviewers[0]["domains"][domain]["judgment"] != reviewers[1]["domains"][domain]["judgment"]]

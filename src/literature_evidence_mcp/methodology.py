@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from typing import Any
 
 RANDOMIZED_TRIAL = (
@@ -22,8 +23,7 @@ DOMAINS = {"randomized_trial": RANDOMIZED_TRIAL, "observational": OBSERVATIONAL}
 ANSWERS = {"reported_yes", "reported_no", "unclear", "not_applicable"}
 
 
-def _locate(text: str, quote: str) -> tuple[int, int] | None:
-    # Flexible whitespace only. No fuzzy or semantic matches; punctuation stays literal.
+def _search_span(text: str, quote: str) -> tuple[int, int] | None:
     words = quote.split()
     if not words:
         return None
@@ -36,6 +36,42 @@ def _locate(text: str, quote: str) -> tuple[int, int] | None:
         pattern += r"(?!\w)"
     found = re.search(pattern, text, flags=re.IGNORECASE)
     return found.span() if found else None
+
+
+def _nfc_with_map(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """NFC-normalize ``text``, mapping each normalized char to its original span.
+
+    Composition units are a base character plus following combining marks;
+    each unit maps to the original slice it came from, so a span found in
+    normalized coordinates translates back to exact original offsets.
+    """
+    normalized_chars: list[str] = []
+    index_map: list[tuple[int, int]] = []
+    index = 0
+    while index < len(text):
+        end = index + 1
+        while end < len(text) and unicodedata.combining(text[end]):
+            end += 1
+        unit = unicodedata.normalize("NFC", text[index:end])
+        for char in unit:
+            normalized_chars.append(char)
+            index_map.append((index, end))
+        index = end
+    return "".join(normalized_chars), index_map
+
+
+def _locate(text: str, quote: str) -> tuple[int, int] | None:
+    # Flexible whitespace only. No fuzzy or semantic matches; punctuation stays literal.
+    found = _search_span(text, quote)
+    if found is not None:
+        return found
+    normalized_text, index_map = _nfc_with_map(text)
+    normalized = _search_span(normalized_text, unicodedata.normalize("NFC", quote))
+    if normalized is None:
+        return None
+    start = index_map[normalized[0]][0]
+    end = index_map[normalized[1] - 1][1]
+    return start, end
 
 
 def audit_methodology_evidence(

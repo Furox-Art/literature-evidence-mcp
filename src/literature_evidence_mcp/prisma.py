@@ -8,6 +8,7 @@ def dual_screen(records: list[dict]) -> dict:
     seen = set()
     included = excluded = pending = 0
     reasons: dict[str, int] = {}
+    reason_disagreements: list[str] = []
     conflicts = []
     for row in records:
         if not isinstance(row, dict):
@@ -20,7 +21,7 @@ def dual_screen(records: list[dict]) -> dict:
         if not isinstance(reviewers, list) or len(reviewers) != 2:
             raise ValueError("Exactly two reviewer decisions required")
         identities = [r.get("reviewer_id") if isinstance(r, dict) else None for r in reviewers]
-        if any(not isinstance(r, str) or not r.strip() for r in identities) or identities[0] == identities[1]:
+        if any(not isinstance(r, str) or not r.strip() for r in identities) or identities[0].strip() == identities[1].strip():  # type: ignore[union-attr]
             raise ValueError("Reviewers must be distinct and identified")
         decisions = [r.get("decision") for r in reviewers]
         if any(d not in {"include", "exclude"} for d in decisions):
@@ -36,10 +37,13 @@ def dual_screen(records: list[dict]) -> dict:
             excluded += 1
             reason = str(reviewers[0]["reason"]).strip()
             reasons[reason] = reasons.get(reason, 0) + 1
+            if reason != str(reviewers[1]["reason"]).strip():
+                reason_disagreements.append(rid)
     return {"status": "ONE_STAGE_TWO_REVIEWER_ACCOUNTING",
             "records_screened": len(records), "included_records": included,
             "excluded_records": excluded, "unresolved_conflicts": pending,
             "conflicting_ids": conflicts, "exclusion_reasons": reasons,
+            "exclusion_reason_disagreements": reason_disagreements,
             "full_prisma_2020_report_complete": False, "reports_retrieved": None,
             "studies_included": None,
             "notice": "One-stage screening only, not a complete 27-item PRISMA report or full study-level flow."}

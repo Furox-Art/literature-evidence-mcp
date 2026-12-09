@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -113,7 +114,8 @@ def _as_paper(record: dict, provider: str) -> dict:
                 "doi_provider_value": record.get("doi"),
                 "title": record.get("display_name") or record.get("title"),
                 "year": record.get("publication_year"),
-                "authors": [x.get("author", {}).get("display_name") for x in record.get("authorships", [])[:25]],
+                "authors": [((x.get("author") or {}).get("display_name"))
+                            for x in record.get("authorships", [])[:25] if isinstance(x, dict)],
                 "journal": (record.get("primary_location") or {}).get("source", {}).get("display_name")
                 if (record.get("primary_location") or {}).get("source") else None,
                 "source": provider, "url": record.get("id"),
@@ -261,7 +263,9 @@ class ResearchClient:
                     }
                 else:
                     chosen = dedup[key]
-                    chosen["sources"].append(source)
+                    already_source = source in chosen["sources"]
+                    if not already_source:
+                        chosen["sources"].append(source)
                     for field in ("title", "abstract", "year", "journal"):
                         previous, incoming = chosen.get(field), paper.get(field)
                         if not previous and incoming:
@@ -269,9 +273,9 @@ class ResearchClient:
                             if field != "abstract":
                                 chosen["metadata_field_sources"][field] = source
                         elif (
-                            field != "abstract" and previous and incoming
-                            and str(previous).strip().casefold()
-                            != str(incoming).strip().casefold()
+                            field != "abstract" and previous and incoming and not already_source
+                            and unicodedata.normalize("NFC", str(previous)).strip().casefold()
+                            != unicodedata.normalize("NFC", str(incoming)).strip().casefold()
                         ):
                             chosen["metadata_disagreements"].append({
                                 "field": field,
@@ -401,6 +405,9 @@ class ResearchClient:
             for paragraph in abstract.iter("p"):
                 emitted.add(id(paragraph))
                 add_segment("".join(paragraph.itertext()), "Abstract")
+            direct_abstract = " ".join(text_outside_paragraphs(abstract).split())
+            if direct_abstract:
+                add_segment(direct_abstract, "Abstract")
         if body is not None:
             parents = {child: parent for parent in body.iter() for child in parent}
             for paragraph in body.iter("p"):
@@ -434,12 +441,22 @@ class ResearchClient:
             add_segment(" ".join(text_outside_paragraphs(cell)
                                  for table in wrapper.iter("table")
                                  for cell in table.iter() if cell.tag in {"th", "td"}), label)
+            caption = wrapper.find("caption")
+            if caption is not None:
+                caption_text = " ".join(text_outside_paragraphs(caption).split())
+                if caption_text:
+                    add_segment(caption_text, label)
         for figure in root.iter("fig"):
             label = float_label(figure, "Figure")
             for paragraph in figure.iter("p"):
                 if id(paragraph) not in emitted:
                     emitted.add(id(paragraph))
                     add_segment("".join(paragraph.itertext()), label)
+            caption = figure.find("caption")
+            if caption is not None:
+                caption_text = " ".join(text_outside_paragraphs(caption).split())
+                if caption_text:
+                    add_segment(caption_text, label)
         joined, spans = "", []
         for segment in segments:
             chunk = ("\n\n" if joined else "") + segment["section"] + ": " + segment["text"]

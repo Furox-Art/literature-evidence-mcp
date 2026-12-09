@@ -34,7 +34,8 @@ def decide(scores: dict[str, float], threshold: float = 0.70,
         raise ValueError("margin must be 0-1")
     ranked = sorted(LABELS, key=lambda label: scores[label], reverse=True)
     winner = ranked[0]
-    if (winner == "neutral" or scores[winner] < threshold or
+    if (winner == "neutral" or scores[winner] == scores[ranked[1]]
+            or scores[winner] < threshold or
             scores[winner] - scores[ranked[1]] < margin):
         return "INSUFFICIENT_MODEL_EVIDENCE"
     return "PREDICTED_SUPPORT" if winner == "entailment" else "PREDICTED_REFUTE"

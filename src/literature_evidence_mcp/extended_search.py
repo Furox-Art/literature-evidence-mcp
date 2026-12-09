@@ -84,13 +84,15 @@ async def search_four_providers(query: str, limit_per_source: int = 10) -> dict:
         doi = paper["doi"]
         if doi and doi in seen:
             existing = seen[doi]
-            existing["sources"].append("semantic_scholar")
+            already_source = "semantic_scholar" in existing["sources"]
+            if not already_source:
+                existing["sources"].append("semantic_scholar")
             for field in ("title", "year", "journal"):
                 old, new = existing.get(field), paper.get(field)
                 if not old and new:
                     existing[field] = new
                     existing["metadata_field_sources"][field] = "semantic_scholar"
-                elif old and new and str(old).strip().casefold() != str(new).strip().casefold():
+                elif old and new and not already_source and str(old).strip().casefold() != str(new).strip().casefold():
                     existing["metadata_disagreements"].append({
                         "field": field,
                         "chosen_source": existing["metadata_field_sources"].get(field),
