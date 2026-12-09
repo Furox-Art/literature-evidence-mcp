@@ -41,6 +41,8 @@ MCP_TRANSPORT=streamable-http MCP_PORT=8000 literature-evidence-mcp
 # endpoint: http://127.0.0.1:8000/mcp
 ```
 
+PowerShell: `$env:MCP_TRANSPORT="streamable-http"; $env:MCP_PORT="8000"; literature-evidence-mcp`
+
 MCP client configuration (stdio):
 
 ```json
@@ -59,13 +61,19 @@ daily budget. Do not commit environment values.
 ## Key tool groups (35 tools total as of 0.5.4)
 
 - Search and retrieval: `search_literature`, `search_literature_extended`,
-  `get_paper`, `expand_citation_chain`, `find_data_and_code`
+  `get_paper`, `expand_citation_chain`, `find_data_and_code`, `read_fulltext`,
+  `go_literature_records`, `go_parallel_provider_status`
 - Verification: `verify_citation`, `check_retraction`, `verify_source_quote`,
-  `verify_claim`
+  `verify_claim`, `rust_locate_quote`, `pdf_page_provenance`
 - Methodology and statistics: `assess_methodology`, `audit_methodology`,
-  `audit_pmc_methodology`, `check_statistical_reporting`
+  `audit_pmc_methodology`, `check_statistical_reporting`, `record_risk_of_bias`,
+  `record_grade`, `bm25_rank_evidence`, `nli_assess_evidence`,
+  `nli_assess_challenger_evidence`
 - Comparison and synthesis: `compare_studies`, `build_evidence_graph`,
-  `log_review_search`, `export_bibliography`
+  `log_review_search`, `export_bibliography`, `cpp_fixed_effect_meta`,
+  `cpp_random_effects`
+- Review workflow and alerts: `prisma_dual_screen`, `prisma_review_flow`,
+  `propagation_alerts`, `crossref_update_alerts`
 - Evidence ledger: `export_evidence`, `verify_evidence_ledger`
 
 The README table is the authoritative per-tool contract; call tools for their

@@ -44,7 +44,7 @@ Example MCP host configuration:
 
 The TypeScript adapter always runs the Python backend over local **stdio**. It does not expose unauthenticated HTTP endpoints or download executables. An inherited `MCP_TRANSPORT` value is overridden to `stdio` for the Python child. The npm adapter is not a substitute for installing Python core dependencies.
 
-**Unreleased source fix:** host stdin EOF (including during startup), SIGINT and SIGTERM share an idempotent shutdown that closes the Python child even if closing the stdio handle fails. Startup leaves buffered stdin messages for the MCP transport to consume.
+**Source fix (in 0.5.4):** host stdin EOF (including during startup), SIGINT and SIGTERM share an idempotent shutdown that closes the Python child even if closing the stdio handle fails. Startup leaves buffered stdin messages for the MCP transport to consume.
 
 ## Development
 

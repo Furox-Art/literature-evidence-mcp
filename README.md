@@ -7,7 +7,7 @@ An open-source **scientific literature and evidence provenance** MCP server.
 
 > **Important:** v0.5.4 is a **bibliographic/traceability and evidence-audit toolset**, NOT an automated peer reviewer, meta-analysis engine, certified PRISMA-compliant review engine, validated quality score, or scientific truth oracle. It never labels a paper scientifically proven solely from an abstract or citation. The v0.5 PRISMA and PDF provenance helpers are workflow utilities, not certified complete systematic-review engines.
 
-## Core features (v0.3 baseline, retained in v0.5.4)
+## Core features (complete tool table, v0.5.4)
 
 | MCP tool | Status / guarantee |
 | --- | --- |
@@ -28,8 +28,26 @@ An open-source **scientific literature and evidence provenance** MCP server.
 | `log_review_search` | Timestamped multi-provider search log; NOT PRISMA screening. |
 | `export_evidence` | Append local hash-chained JSONL evidence record with cross-process file locking. |
 | `verify_evidence_ledger` | Integrity check detects modified rows; cannot detect wholesale replacement/truncation without an external signed anchor. |
+| `search_literature_extended` | Four-source search including optional Semantic Scholar; never claims exhaustive recall. |
+| `expand_citation_chain` | Bounded OpenAlex citation links, forward/backward; edges remain unverified metadata. |
+| `export_bibliography` | Export supplied metadata as BibTeX/RIS/CSL-JSON; NOT scientific verification. |
+| `rust_locate_quote` | Opt-in Rust PyO3 literal quote match; no interpretation of scientific meaning. |
+| `go_parallel_provider_status` | Opt-in concurrent Go status probe for three fixed literature APIs. |
+| `go_literature_records` | Opt-in Go metadata retrieval with local cache and a five-second request gate. |
+| `cpp_fixed_effect_meta` | Opt-in C++ fixed-effect numerical pooling; heterogeneity/bias not assessed. |
+| `cpp_random_effects` | DerSimonian-Laird pooling with Q, I², tau², approximate interval and leave-one-out. |
+| `record_risk_of_bias` | Record two human RoB2/ROBINS-I V2 Nov-2025 appraisals; flag disagreements. |
+| `record_grade` | Record human GRADE reasoning without inferring a validated certainty score. |
+| `prisma_dual_screen` | Two independent reviewer screening decisions and one-stage PRISMA flow counts. |
+| `prisma_review_flow` | Auditable PRISMA identification/screening and explicit missing full-text stages. |
+| `pdf_page_provenance` | User-supplied PDF: page hash, quote offsets, table and image bounding boxes. |
+| `propagation_alerts` | Source-linked correction/retraction alerts without treating citations as retractions. |
+| `crossref_update_alerts` | Fetch Crossref publication notices and flag citation descendants for review. |
+| `bm25_rank_evidence` | Opt-in BM25 ranking of caller-supplied abstracts; never certifies scientific support. |
+| `nli_assess_evidence` | Offline pinned NLI support/refute/insufficient MODEL estimate; never verified truth. |
+| `nli_assess_challenger_evidence` | Explicitly selected, locally pinned experimental NLI; never scientific proof. |
 
-**Unreleased source fix:** full-text table extraction separates `th`/`td` cells with whitespace, independent of XML formatting, while keeping inline text within each cell together. A paragraph nested inside a table cell is emitted once, as its own span, and is no longer repeated inside the joined cell text, so `paragraph_count` and `verify_source_quote` matches describe one source passage rather than two. Quote matches remain textual only; offsets and hashes describe the extracted text, not scientific validity.
+**Source fix (in 0.5.4):** full-text table extraction separates `th`/`td` cells with whitespace, independent of XML formatting, while keeping inline text within each cell together. A paragraph nested inside a table cell is emitted once, as its own span, and is no longer repeated inside the joined cell text, so `paragraph_count` and `verify_source_quote` matches describe one source passage rather than two. Quote matches remain textual only; offsets and hashes describe the extracted text, not scientific validity.
 
 ## Install and run
 
@@ -56,6 +74,12 @@ Local HTTP (do not expose to the Internet without an authenticated proxy):
 ```sh
 MCP_TRANSPORT=streamable-http MCP_PORT=8000 literature-evidence-mcp
 # MCP endpoint: http://127.0.0.1:8000/mcp
+```
+
+PowerShell:
+
+```powershell
+$env:MCP_TRANSPORT = "streamable-http"; $env:MCP_PORT = "8000"; literature-evidence-mcp
 ```
 
 Configure your MCP client to execute `literature-evidence-mcp` as a local subprocess. SDK: [MCP Python v2](https://py.sdk.modelcontextprotocol.io/).
@@ -240,13 +264,19 @@ pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing -
 - Provider disagreements and source provenance from v0.3.1 remain visible. No metadata consistency check or DOI format validation is a scientific truth verdict.
 - **Quality gate unchanged:** 100% statement and branch coverage across Python 3.11, 3.12 and 3.13, including DOI normalization and all error paths.
 
-## Node.js / TypeScript MCP adapter (repository v0.5.4; npm serves 0.5.3 until the v0.5.4 release publishes)
+## Node.js / TypeScript MCP adapter (repository and npm v0.5.4)
 
 An optional **TypeScript v2 MCP stdio front end** is available under [`packages/npm`](packages/npm). It dynamically discovers the Python server's available MCP tools (35 in v0.5.4), forwards their input schemas and result/error statuses unchanged, and keeps all scientific decisions in the Python core. It provides a Node/npm integration point without rewriting or duplicating the scientific methodology. **Both Python and Node.js are required; this is not a standalone TypeScript scientific engine.**
 
-The adapter in this repository is version 0.5.4, while the npm registry currently serves adapter 0.5.3, so `npm install -g literature-evidence-mcp` installs 0.5.3 until the v0.5.4 stable GitHub Release publishes the adapter. The [`npm-publish.yml`](.github/workflows/npm-publish.yml) workflow runs automatically on a stable release and publishes the adapter through npm Trusted Publishing with a signed provenance attestation (the one-time trusted-publisher registration is documented in the workflow header; if it was still missing when the release fired, re-run the `npm-publish` job from the Actions tab).
+The adapter in this repository is version 0.5.4, and the npm registry `latest` dist-tag serves 0.5.4. The [`npm-publish.yml`](.github/workflows/npm-publish.yml) workflow runs automatically on a stable release and publishes the adapter through npm Trusted Publishing with a signed provenance attestation (the one-time trusted-publisher registration is documented in the workflow header; if it was still missing when the release fired, re-run the `npm-publish` job from the Actions tab).
 
 PyPI is published by [`release.yml`](.github/workflows/release.yml): pushing a `v*` tag first runs the full test suite with the 100% coverage gate on the tagged commit, then uploads the tested distributions with `pypa/gh-action-pypi-publish` through PyPI Trusted Publishing — the publish job holds `id-token: write` and exchanges the workflow's OIDC identity for a short-lived upload token, so no long-lived PyPI token secret exists. `workflow_dispatch` is a recovery path for a tag ref only (for example `gh workflow run release.yml --ref v0.5.4`): the publish job refuses any run whose ref is not a tag, whose tag is not exactly `v` plus the `pyproject.toml` version, or whose commit is not an ancestor of `origin/main`.
+
+After a successful publish, `.github/workflows/sign-release.yml` attaches a
+cosign-signed source archive (`.tar.gz` plus its `.sigstore` bundle) to the
+GitHub Release. The documentation site at
+<https://furox-art.github.io/literature-evidence-mcp/> is built and deployed
+by `.github/workflows/docs.yml`.
 
 Install the adapter (Python 3.11+ and Node.js 22+ are both required):
 
@@ -256,7 +286,7 @@ npm install -g literature-evidence-mcp
 literature-evidence-mcp-ts
 ```
 
-**Unreleased source fix:** the stdio adapter closes its Python child when host stdin reaches EOF (including during startup), or on SIGINT/SIGTERM. Shutdown is idempotent and still closes Python if the stdio handle fails to close; stdin is left to the MCP transport, not drained during startup.
+**Source fix (in 0.5.4):** the stdio adapter closes its Python child when host stdin reaches EOF (including during startup), or on SIGINT/SIGTERM. Shutdown is idempotent and still closes Python if the stdio handle fails to close; stdin is left to the MCP transport, not drained during startup.
 
 Or, from a checked-out repository:
 

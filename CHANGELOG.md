@@ -7,9 +7,12 @@ tracked in this file.
 
 ### Changed
 
-- Version-only release: the engine and adapter code are unchanged from 0.5.3.
-  The bump lets the stable v0.5.4 GitHub Release run `npm-publish.yml` again,
-  which republishes the TypeScript adapter so npm serves 0.5.4.
+- Full-text table extraction separates `th`/`td` cells and no longer repeats
+  a paragraph nested inside a cell in the joined cell text, so
+  `paragraph_count` and `verify_source_quote` describe one passage.
+- TypeScript adapter: idempotent shutdown on host stdin EOF (including
+  during startup), SIGINT and SIGTERM, and a manifest-tracked
+  `ADAPTER_VERSION` instead of a stale hardcoded version string.
 
 ## 0.5.3 - 2026-12-03
 

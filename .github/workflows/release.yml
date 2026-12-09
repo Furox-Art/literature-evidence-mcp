@@ -8,7 +8,7 @@ name: Release
 # literature-evidence-mcp, workflow release.yml, environment pypi.
 #
 # workflow_dispatch is a recovery path for a tag ref only: dispatch against the
-# release tag, e.g. `gh workflow run release.yml --ref v0.5.1`. The guards below
+# release tag, e.g. `gh workflow run release.yml --ref v0.5.4`. The guards below
 # reject any run whose ref is not a tag, whose tag is not exactly `v` plus the
 # pyproject.toml version, or whose commit is not an ancestor of origin/main, so
 # a branch dispatch, a stale tag, or a tag cut from an unmerged branch can never

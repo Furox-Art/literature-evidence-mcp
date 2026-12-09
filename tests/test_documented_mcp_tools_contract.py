@@ -71,8 +71,8 @@ def test_numbered_tool_headings_name_the_tool_at_that_position() -> None:
         assert registered[position - 1] == named, (position, named, registered[position - 1])
 
 
-def test_baseline_feature_table_lists_only_registered_tools() -> None:
+def test_feature_table_lists_every_registered_tool() -> None:
     registered = set(_registered())
     documented = _baseline_table()
-    assert len(documented) == 17
-    assert set(documented) <= registered
+    assert set(documented) == registered
+    assert len(documented) == len(registered)
