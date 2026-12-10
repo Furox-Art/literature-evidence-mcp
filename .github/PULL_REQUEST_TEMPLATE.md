@@ -57,6 +57,9 @@ Paste results, including exit codes.
 - [ ] `pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100`
 - [ ] `pytest -q tests/test_mcp_protocol.py -rs`
 - [ ] `python -m compileall -q src`
+- [ ] `ruff check .`
+- [ ] `mypy` (package typecheck)
+- [ ] Native gates where touched: Rust coverage, Go race + coverage, C++ coverage, determinism matrix (see `.github/workflows/ci.yml`)
 - [ ] `python -m build`
 - [ ] `npm test --prefix packages/npm` (if `packages/npm/` changed)
 - [ ] Native component tests from `.github/workflows/ci.yml` (if `native/` changed)

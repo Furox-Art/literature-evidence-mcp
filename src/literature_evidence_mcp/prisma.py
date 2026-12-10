@@ -24,7 +24,7 @@ def dual_screen(records: list[dict]) -> dict:
         if any(not isinstance(r, str) or not r.strip() for r in identities) or identities[0].strip() == identities[1].strip():  # type: ignore[union-attr]
             raise ValueError("Reviewers must be distinct and identified")
         decisions = [r.get("decision") for r in reviewers]
-        if any(d not in {"include", "exclude"} for d in decisions):
+        if any(not isinstance(d, str) or d not in {"include", "exclude"} for d in decisions):
             raise ValueError("Invalid decision")
         if any(r["decision"] == "exclude" and not str(r.get("reason", "")).strip() for r in reviewers):
             raise ValueError("Exclusion reason required")

@@ -144,5 +144,7 @@ def test_benchmark_main_guard_executes_with_pinned_fixture(tmp_path, monkeypatch
                         hashlib.sha256(fixture.read_bytes()).hexdigest())
     monkeypatch.setattr(sys, "argv", ["script", str(fixture)])
     # run_path imports a fresh module, so its real pinned digest intentionally rejects this fixture.
-    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+    # The CLI converts that refusal to a clean exit 2 with the reason on stderr.
+    with pytest.raises(SystemExit) as excinfo:
         runpy.run_path(str(Path(benchmark.__file__)), run_name="__main__")
+    assert excinfo.value.code == 2

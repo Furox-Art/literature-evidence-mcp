@@ -83,6 +83,8 @@ def test_pdf_oversize_decoding_is_rejected():
 
 def test_untrusted_pdf_page_extraction_overlimit(monkeypatch):
     class FakePage:
+        chars = ["x"] * 250001
+
         def extract_text(self):
             return "a" * 250001
     class FakePDF:

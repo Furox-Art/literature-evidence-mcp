@@ -56,8 +56,8 @@ def test_paired_claim_bootstrap_keeps_clusters_intact_and_repeats():
     result = paired_claim_bootstrap(truth, first, second, claim, repeats=500)
     assert result["accuracy_difference"] == 0.5
     assert result == paired_claim_bootstrap(truth, first, second, claim)
-    assert result["paired_claim_cluster_bootstrap_95pct"][0] <= .5
-    assert result["paired_claim_cluster_bootstrap_95pct"][1] >= .5
+    # Golden pin for the fixed-seed paired bootstrap on this fixture.
+    assert result["paired_claim_cluster_bootstrap_95pct"] == [0.0, 1.0]
     for data in [(truth, first, second, []), ([], [], [], [])]:
         with pytest.raises(ValueError, match="equal nonzero"):
             paired_claim_bootstrap(*data)

@@ -15,11 +15,12 @@ UP = ("large_effect", "dose_response", "opposing_residual_confounding")
 
 def risk_of_bias_review(framework: str, study_id: str, outcome: str, reviewers: list[dict],
                         effect_of_interest: str = "") -> dict:
-    if framework not in DOMAINS:
+    if not isinstance(framework, str) or framework not in DOMAINS:
         raise ValueError("Unsupported framework")
     if not isinstance(study_id, str) or not study_id.strip() or not isinstance(outcome, str) or not outcome.strip():
         raise ValueError("Study ID and outcome required")
-    if framework == "ROBINS_I_V2" and effect_of_interest not in {"assignment", "per_protocol"}:
+    if framework == "ROBINS_I_V2" and (not isinstance(effect_of_interest, str)
+                                       or effect_of_interest not in {"assignment", "per_protocol"}):
         raise ValueError("ROBINS-I V2 effect_of_interest must be assignment or per_protocol")
     if not isinstance(reviewers, list) or len(reviewers) != 2:
         raise ValueError("Two reviewer records required")
@@ -33,7 +34,8 @@ def risk_of_bias_review(framework: str, study_id: str, outcome: str, reviewers: 
         ids.append(rid)
         for domain in DOMAINS[framework]:
             mark = marks[domain]
-            if not isinstance(mark, dict) or mark.get("judgment") not in RATINGS[framework]:
+            judgment = mark.get("judgment") if isinstance(mark, dict) else None
+            if not isinstance(mark, dict) or not isinstance(judgment, str) or judgment not in RATINGS[framework]:
                 raise ValueError(f"Invalid domain judgment: {domain}")
             if not isinstance(mark.get("rationale"), str) or len(mark["rationale"].strip()) < 12:
                 raise ValueError(f"Human rationale required: {domain}")
@@ -58,7 +60,7 @@ def risk_of_bias_review(framework: str, study_id: str, outcome: str, reviewers: 
 
 
 def grade_domain_record(outcome: str, design: str, down: dict, up: dict, reviewer_id: str, rationale: str) -> dict:
-    if not isinstance(outcome, str) or not outcome.strip() or design not in {"randomized", "non_randomized"}:
+    if not isinstance(outcome, str) or not outcome.strip() or not isinstance(design, str) or design not in {"randomized", "non_randomized"}:
         raise ValueError("Outcome/design required")
     if not isinstance(reviewer_id, str) or not reviewer_id.strip() or not isinstance(rationale, str) or len(rationale.strip()) < 12:
         raise ValueError("Human reviewer and evidence rationale required")

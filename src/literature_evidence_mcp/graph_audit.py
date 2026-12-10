@@ -6,6 +6,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from typing import Any
+
+#: Hard cap on total alerts across all notices. The per-collection limits
+#: (10k nodes / 50k edges / 10k notices) otherwise multiply into ~10^8
+#: alert dicts from a single tool call.
+MAX_TOTAL_ALERTS = 100_000
 
 
 def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]) -> dict:
@@ -29,14 +35,17 @@ def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]
                 or not isinstance(source, str) or not source):
             raise ValueError("Known paper IDs and edge evidence required")
         graph[cited].append((citing, source))
-    alerts = []
+    alerts: list[dict[str, Any]] = []
+    truncated = False
     seen_notices: set[tuple[str, str, str]] = set()
     for notice in notices:
         if not isinstance(notice, dict):
             raise TypeError("Notices must be objects")
         root = notice.get("paper_id")
+        kind = notice.get("kind")
         if (not isinstance(root, str) or root not in ids
-                or notice.get("kind") not in {"retraction", "correction", "expression_of_concern"}):
+                or not isinstance(kind, str)
+                or kind not in {"retraction", "correction", "expression_of_concern"}):
             raise ValueError("Notice kind/target invalid")
         source = notice.get("source_id")
         if not isinstance(source, str) or not source:
@@ -48,6 +57,9 @@ def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]
         seen = {root}
         pending: deque[tuple[str, list[str]]] = deque([(root, [])])
         while pending:
+            if len(alerts) >= MAX_TOTAL_ALERTS:
+                truncated = True
+                break
             current, chain = pending.popleft()
             alerts.append({"paper_id": current, "source_notice_paper": root,
                            "notice_kind": notice["kind"], "source_id": source,
@@ -57,8 +69,14 @@ def publication_alerts(nodes: list[dict], edges: list[dict], notices: list[dict]
                 if nxt not in seen:
                     seen.add(nxt)
                     pending.append((nxt, chain + [evidence]))
-    return {"status": "SOURCE_ATTRIBUTED_ALERTS", "alerts": alerts,
+        if truncated:
+            break
+    result: dict[str, Any] = {"status": "SOURCE_ATTRIBUTED_ALERTS", "alerts": alerts,
             "notice": "Citation descendants are NOT retracted; metadata edges and notices require independent validation."}
+    if truncated:
+        # Never silently drop alerts: the caller must see the bound hit.
+        result["alerts_truncated"] = True
+    return result
 
 
 async def crossref_notice_chain(dois: list[str], edges: list[dict]) -> dict:

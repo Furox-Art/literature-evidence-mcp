@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -173,5 +174,41 @@ func TestProviderRedirectsAreNotFollowed(t *testing.T) {
 	got := single(context.Background(), client, "crossref", server.URL, Request{Query: "valid", Limit: 1})
 	if calls != 1 || got.HTTPStatus != http.StatusFound || got.Error != "provider returned non-200" {
 		t.Fatalf("unexpected redirect: %+v, calls=%d", got, calls)
+	}
+}
+
+// The production entry (run) must enforce the no-redirect policy even
+// when the injected client does not set one.
+func TestRunEnforcesNoRedirectPolicy(t *testing.T) {
+	var calls atomic.Int64
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return &http.Response{StatusCode: http.StatusFound,
+			Header: http.Header{"Location": []string{"https://example.invalid/private"}},
+			Body:   io.NopCloser(strings.NewReader("")), Request: r}, nil
+	})}
+	var out bytes.Buffer
+	if err := run(strings.NewReader(`{"query":"study","limit":1}`), &out, client); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("redirects were followed: %d transport calls", calls.Load())
+	}
+	if !strings.Contains(out.String(), "provider returned non-200") {
+		t.Fatalf("redirect not surfaced as provider error: %s", out.String())
+	}
+}
+
+// Query limits are character (rune) counts, matching the Python caller:
+// 300 alpha characters are 600 bytes but a valid 300-character query.
+func TestValidateCountsRunesNotBytes(t *testing.T) {
+	if err := validate(Request{Query: strings.Repeat("α", 300), Limit: 1}); err != nil {
+		t.Fatalf("valid multibyte query refused: %v", err)
+	}
+	if err := validate(Request{Query: strings.Repeat("α", 501), Limit: 1}); err == nil {
+		t.Fatal("501-rune query accepted")
+	}
+	if err := validate(Request{Query: "α", Limit: 1}); err == nil {
+		t.Fatal("1-rune query accepted")
 	}
 }

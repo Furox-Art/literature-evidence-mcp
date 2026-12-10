@@ -101,7 +101,7 @@ live schemas instead of guessing parameter names.
   PDF download or access-control bypass. Respect publisher licenses.
 - The hash chain detects modified rows but is not externally signed; keep an
   independent checkpoint if tamper-evidence against full replacement is required.
-- Raw responses are not persisted unless you explicitly log or export them.
+- Raw responses are not persisted unless you explicitly log or export them (the opt-in Go records cache under `LITERATURE_EVIDENCE_CACHE_DIR` is the one TTL-bounded exception; hits are marked unverified cache, never evidence).
 
 ## References
 

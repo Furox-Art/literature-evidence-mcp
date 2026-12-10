@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,35 @@ MAX_QUERY = 600
 MAX_TEXT = 30_000
 MIN_QUOTE = 3
 MAX_QUOTE = 1000
+#: Total wall-clock budget for one provider request (all retries and the
+#: body stream). httpx.Timeout is per-operation: a provider dripping one
+#: chunk every few seconds would otherwise pin the tool call indefinitely
+#: while staying under the byte cap.
+REQUEST_DEADLINE_S = 60.0
+
+
+def _strict_json_loads(text: str) -> Any:
+    """JSON parse that refuses duplicate keys and NaN/Infinity constants.
+
+    Plain ``json.loads`` silently keeps the last duplicate and accepts
+    ``NaN``/``Infinity`` — both must not verify as ledger records, because
+    the writer never emits them (``allow_nan=False`` on every write).
+    """
+
+    def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate JSON key {key!r}")
+            obj[key] = value
+        return obj
+
+    def reject_constant(value: str) -> Any:
+        raise ValueError(f"invalid JSON constant {value}")
+
+    return json.loads(
+        text, object_pairs_hook=no_duplicates, parse_constant=reject_constant
+    )
 
 
 class ProviderError(RuntimeError):
@@ -97,9 +127,11 @@ def _as_paper(record: dict, provider: str) -> dict:
         container = record.get("container-title") or []
         return {"doi": (record.get("DOI") or "").lower() or None,
                 "doi_provider_value": record.get("DOI"),
-                "title": title[0] if isinstance(title, list) and title else None,
+                "title": next((t for t in title if isinstance(t, str)), None)
+                if isinstance(title, list) else None,
                 "year": year, "authors": _authors_crossref(record),
-                "journal": container[0] if isinstance(container, list) and container else None,
+                "journal": next((c for c in container if isinstance(c, str)), None)
+                if isinstance(container, list) else None,
                 "source": provider, "url": record.get("URL"), "abstract": None,
                 "source_id": record.get("DOI")}
     if provider == "openalex":
@@ -107,7 +139,9 @@ def _as_paper(record: dict, provider: str) -> dict:
         tokens: dict[int, str] = {}
         for word, positions in index.items():
             for p in positions:
-                if isinstance(p, int) and 0 <= p < 50_000:
+                # type() rather than isinstance: True == 1 would otherwise
+                # overwrite the genuine token at position 1.
+                if type(p) is int and 0 <= p < 50_000:
                     tokens[p] = word
         abstract = " ".join(tokens[i] for i in sorted(tokens)) if tokens else None
         return {"doi": ((record.get("doi") or "").removeprefix("https://doi.org/").lower() or None),
@@ -172,6 +206,7 @@ class ResearchClient:
             raise ValueError("Unapproved API route")
         if self._client is None:
             raise RuntimeError("Use ResearchClient with async with")
+        deadline = time.monotonic() + REQUEST_DEADLINE_S
         last_retry_status: int | None = None
         for attempt in range(3):
             try:
@@ -192,13 +227,20 @@ class ResearchClient:
                     cap = 4_000_000 if xml else 2_000_000
                     chunks, total = [], 0
                     async for chunk in response.aiter_bytes():
+                        if time.monotonic() > deadline:
+                            raise ProviderError(
+                                "Provider response timed out (total deadline exceeded)"
+                            )
                         total += len(chunk)
                         if total > cap:
                             raise ProviderError("Provider response is too large")
                         chunks.append(chunk)
                     body = b"".join(chunks)
                     return body if xml else json.loads(body)
-            except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
+            except ProviderError:
+                raise
+            except (httpx.RequestError, httpx.HTTPStatusError, ValueError,
+                    RecursionError) as exc:
                 if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404:
                     raise ProviderError("Provider did not find this record") from exc
                 raise ProviderError(f"Provider request failed: {type(exc).__name__}") from exc
@@ -339,10 +381,14 @@ class ResearchClient:
     async def find_assets(self, doi: str) -> dict:
         metadata = await self.paper(doi)
         raw = metadata["raw_fields"]
+        raw_links = raw.get("link")
         links = [{"url": x.get("URL"), "content_type": x.get("content-type")}
-                 for x in raw["link"] if isinstance(x, dict) and x.get("URL")]
-        relations = {k: v for k, v in raw["relation"].items()
-                     if any(term in k.lower() for term in ("dataset", "software", "supplement", "version"))}
+                 for x in (raw_links if isinstance(raw_links, list) else [])
+                 if isinstance(x, dict) and x.get("URL")]
+        raw_relations = raw.get("relation")
+        relations = {k: v for k, v in (raw_relations.items() if isinstance(raw_relations, dict) else [])
+                     if isinstance(k, str)
+                     and any(term in k.lower() for term in ("dataset", "software", "supplement", "version"))}
         return {"doi": normalize_doi(doi), "status": "METADATA_ONLY",
                 "links": links, "relations": relations,
                 "notice": "Links are unverified publisher metadata and may require licensing/access."}
@@ -359,6 +405,16 @@ class ResearchClient:
             root = ET.fromstring(raw)
         except ET.ParseError as exc:
             raise ProviderError("Provider returned malformed full-text XML") from exc
+        except RecursionError as exc:
+            raise ProviderError("Provider returned excessively nested full-text XML") from exc
+        # Bound nesting explicitly (iterative walk): provider documents
+        # nest tens of levels, never thousands; deeper than this is abuse.
+        depth_stack: list[tuple[Any, int]] = [(root, 1)]
+        while depth_stack:
+            node, depth = depth_stack.pop()
+            if depth > 200:
+                raise ProviderError("Provider returned excessively nested full-text XML")
+            depth_stack.extend((child, depth + 1) for child in node)
         title = " ".join(root.findtext(".//article-title", default="").split())
         # Preserve a stable, source-addressable section/paragraph location for each quote.
         # JATS sections may nest. Iterate paragraphs once to prevent double counting.
@@ -390,13 +446,21 @@ class ResearchClient:
             A paragraph nested inside a table cell is already emitted above as
             its own span; joining ``itertext()`` again would count the same
             passage twice, inflate ``paragraph_count`` and make one source
-            location report two matches.
+            location report two matches. Iterative: provider XML can nest
+            thousands deep, where the recursive form raised RecursionError.
             """
-            parts = [element.text or ""]
-            for child in element:
-                if child.tag != "p":
-                    parts.append(text_outside_paragraphs(child))
-                parts.append(child.tail or "")
+            parts: list[str] = []
+            stack: list[tuple[str, Any]] = [("elem", element)]
+            while stack:
+                kind, node = stack.pop()
+                if kind == "text":
+                    parts.append(node)
+                    continue
+                parts.append(node.text or "")
+                for child in reversed(list(node)):
+                    stack.append(("text", child.tail or ""))
+                    if child.tag != "p":
+                        stack.append(("elem", child))
             return "".join(parts)
 
         body = root.find(".//body")
@@ -580,7 +644,14 @@ class EvidenceLedger:
 
     @staticmethod
     def _hash(entry: dict) -> str:
-        data = json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        # Canonicalize through a JSON round-trip first: int dict keys become
+        # strings (as they are in the file), so append-time and verify-time
+        # hashes sort identically. Without this, {2: .., 10: ..} hashed in
+        # numeric order at append and lexicographic order at verify, and
+        # the ledger declared its own record tampered (then refused every
+        # later append). Mixed-type keys also stop raising TypeError here.
+        canonical = json.loads(json.dumps(entry, ensure_ascii=False, allow_nan=False))
+        data = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(data.encode()).hexdigest()
 
     def verify(self) -> dict:
@@ -599,12 +670,13 @@ class EvidenceLedger:
         try:
             with self.file.open(encoding="utf-8") as file:
                 for line in file:
-                    record = json.loads(line)
+                    record = _strict_json_loads(line)
                     digest = record.pop("entry_hash")
                     if record.get("previous_hash") != prev or self._hash(record) != digest:
                         return {"status": "TAMPER_DETECTED", "line": count + 1}
                     prev, count = digest, count + 1
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError,
+                RecursionError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count + 1}
         return {"status": "VALID", "count": count, "head": prev}
 
@@ -630,13 +702,13 @@ class EvidenceLedger:
                     if len(tail) > 2:
                         tail.pop(0)
             if tail:
-                record = json.loads(tail[-1])
+                record = _strict_json_loads(tail[-1])
                 digest = record.pop("entry_hash")
                 if self._hash(record) != digest:
                     return {"status": "TAMPER_DETECTED", "line": count}
                 expected = prev
                 if len(tail) == 2:
-                    predecessor = json.loads(tail[0])
+                    predecessor = _strict_json_loads(tail[0])
                     predecessor_digest = predecessor.pop("entry_hash")
                     if self._hash(predecessor) != predecessor_digest:
                         return {"status": "TAMPER_DETECTED", "line": count - 1}
@@ -644,7 +716,8 @@ class EvidenceLedger:
                 if record.get("previous_hash") != expected:
                     return {"status": "TAMPER_DETECTED", "line": count}
                 prev = digest
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError,
+                RecursionError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count}
         return {"status": "VALID" if count else "VALID_EMPTY", "count": count, "head": prev}
 
@@ -654,23 +727,68 @@ class EvidenceLedger:
         if not isinstance(payload, dict):
             # Callers rely on ValueError for every rejected append.
             raise ValueError("Evidence payload must be an object")  # noqa: TRY004
-        encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        try:
+            encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        except RecursionError as exc:
+            raise ValueError("Evidence payload exceeds supported nesting depth") from exc
         if len(encoded.encode()) > 100_000:
             raise ValueError("Evidence payload exceeds limit")
         return await asyncio.to_thread(self._append_locked, kind, payload)
+
+    def _truncate_torn_tail(self) -> None:
+        """Drop an unterminated final partial line left by a crashed append.
+
+        Only a tail with no trailing newline is truncated: that is the
+        signature of a write interrupted mid-line (the entry never
+        committed). A newline-terminated corrupt line is tampering and
+        stays refused by the tail check below.
+        """
+        if not self.file.is_file():
+            return
+        size = self.file.stat().st_size
+        if not size:
+            return
+        with self.file.open("r+b") as fh:
+            fh.seek(size - 1)
+            if fh.read(1) == b"\n":
+                return
+            fh.seek(0, os.SEEK_END)
+            pos = fh.tell()
+            while pos > 0:
+                step = min(pos, 65536)
+                pos -= step
+                fh.seek(pos)
+                chunk = fh.read(step)
+                idx = chunk.rfind(b"\n")
+                if idx != -1:
+                    fh.truncate(pos + idx + 1)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                    return
+            fh.truncate(0)
+            fh.flush()
+            os.fsync(fh.fileno())
 
     def _append_locked(self, kind: str, payload: dict) -> dict:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         # FileLock synchronizes independent tool calls, processes and server instances.
         with FileLock(self._lock_path, timeout=15):
+            self._truncate_torn_tail()
             check = self._tail_state_locked()
             if check["status"] not in ("VALID", "VALID_EMPTY"):
                 raise ValueError("Refusing to append to corrupt ledger")
             entry = {"schema": "evidence-ledger-v1", "kind": kind,
                      "timestamp": _utcnow(), "previous_hash": check["head"], "payload": payload}
-            entry["entry_hash"] = self._hash(entry)
+            try:
+                entry["entry_hash"] = self._hash(entry)
+            except RecursionError as exc:
+                raise ValueError(
+                    "Evidence payload exceeds supported nesting depth") from exc
+            # Write the canonical (round-tripped) form: sort_keys on the
+            # raw entry raises TypeError for mixed int/str payload keys.
+            canonical = json.loads(json.dumps(entry, ensure_ascii=False, allow_nan=False))
             with self.file.open("a", encoding="utf-8") as file:
-                file.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
+                file.write(json.dumps(canonical, sort_keys=True, ensure_ascii=False) + "\n")
                 file.flush()
                 os.fsync(file.fileno())
             return {"status": "RECORDED", "hash": entry["entry_hash"],

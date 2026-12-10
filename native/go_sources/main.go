@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type Request struct {
@@ -157,8 +158,8 @@ func parsePapers(source string, payload []byte, limit int) ([]Paper, error) {
 		if len(out) >= limit {
 			return
 		}
-		if len(title) > 700 {
-			title = title[:700]
+		if utf8.RuneCountInString(title) > 700 {
+			title = string([]rune(title)[:700])
 		}
 		if len(doi) > 300 {
 			doi = ""
@@ -221,7 +222,9 @@ func execute(ctx context.Context, client *http.Client, request Request, provider
 }
 
 func validate(request Request) error {
-	if len(strings.TrimSpace(request.Query)) < 2 || len(request.Query) > 500 {
+	// Lengths are runes, matching the Python caller's character limits:
+	// byte lengths rejected valid multibyte queries (300 x alpha = 600 bytes).
+	if utf8.RuneCountInString(strings.TrimSpace(request.Query)) < 2 || utf8.RuneCountInString(request.Query) > 500 {
 		return errors.New("query length must be 2-500")
 	}
 	if request.Mode != "" && request.Mode != "status" && request.Mode != "records" {
@@ -234,6 +237,15 @@ func validate(request Request) error {
 }
 
 func run(in io.Reader, out io.Writer, client *http.Client) error {
+	// Redirects are never followed, mirroring the Python client's
+	// follow_redirects=False: a provider 3xx must not bounce the worker
+	// to arbitrary origins. Enforced here so injected clients cannot
+	// forget the policy.
+	if client.CheckRedirect == nil {
+		client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+	}
 	decoder := json.NewDecoder(io.LimitReader(in, 16*1024+1))
 	decoder.DisallowUnknownFields()
 	var input Request

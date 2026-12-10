@@ -24,7 +24,7 @@ def test_bm25_exact_production_ranking_on_synthetic_records():
     queries = {"q1": "synaptic activity", "q2": "nooverlap term"}
     gold = {"q1": {"a", "c"}, "q2": {"b"}}
     report = nf.score_documents(docs, queries, gold)
-    assert report["status"].startswith("EXPLORATORY")
+    assert report["status"] == "EXPLORATORY_FIXED_CORPUS_RETRIEVAL_NOT_COMPETITOR_COMPARISON"
     assert report["test_queries"] == 2
     assert report["no_lexical_match_queries"] == 1
     assert report["precision_at_k"] is None

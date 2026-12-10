@@ -71,12 +71,14 @@ async def test_go_native_records_mode_validation(monkeypatch):
     monkeypatch.setenv("LITERATURE_EVIDENCE_GO_BIN", "mock")
     class P:
         returncode = 0
+        def __init__(self, stdout):
+            self._stdout = stdout
         async def communicate(self, data):
             import json
             assert json.loads(data)["mode"] == "records"
-            return b'{"status":"PROVIDER_RECORDS_ONLY_UNVERIFIED","results":[]}', b""
+            self._stdout.write(b'{"status":"PROVIDER_RECORDS_ONLY_UNVERIFIED","results":[]}')
     async def spawn(*args, **kwargs):
-        return P()
+        return P(kwargs["stdout"])
     monkeypatch.setattr(native.asyncio, "create_subprocess_exec", spawn)
     result = await native.go_probe_sources("research", 2, mode="records")
     assert result["status"] == "PROVIDER_RECORDS_ONLY_UNVERIFIED"

@@ -84,7 +84,7 @@ $env:MCP_TRANSPORT = "streamable-http"; $env:MCP_PORT = "8000"; literature-evide
 
 Configure your MCP client to execute `literature-evidence-mcp` as a local subprocess. SDK: [MCP Python v2](https://py.sdk.modelcontextprotocol.io/).
 
-OpenAlex basic queries can be keyless but have a restrictive daily budget. Obtain a key from OpenAlex and set `OPENALEX_API_KEY` for regular use. Environment variables are not committed.
+OpenAlex basic queries can be keyless but have a restrictive daily budget. Obtain a key from OpenAlex and set `OPENALEX_API_KEY` for regular use. Optional configuration also includes `SEMANTIC_SCHOLAR_API_KEY`, `EVIDENCE_LEDGER_PATH`, `LITERATURE_EVIDENCE_CACHE_DIR`, `LITERATURE_EVIDENCE_GO_BIN`, `LITERATURE_EVIDENCE_NLI_MODEL_DIR`/`_DEVICE`, and `MCP_TRANSPORT`/`MCP_PORT` — see [`.env.example`](.env.example) for the full annotated list. Environment variables are not committed.
 
 ## Scientific integrity and constraints
 
@@ -92,7 +92,7 @@ OpenAlex basic queries can be keyless but have a restrictive daily budget. Obtai
 - Never interpret zero search results as evidence a paper does not exist. Providers may be unavailable, rate-limited, incomplete or stale.
 - Crossref retraction check is a **metadata check**, not a global clearance certificate.
 - No unrestricted URL retrieval: fixed trusted origins and API paths, DOI and PMCID validation, request timeouts, streaming response-size limits, bounded retries.
-- Raw bibliographic responses are not persisted unless explicitly passed into `export_evidence` or through `log_review_search`.
+- Raw bibliographic responses are not persisted unless explicitly passed into `export_evidence` or through `log_review_search`. The one exception is the opt-in Go records cache (`LITERATURE_EVIDENCE_CACHE_DIR`), which stores provider payloads under a TTL for rate-limit efficiency; cache hits are marked `LOCAL_UNVERIFIED_CACHE` and are never evidence by themselves.
 - Full-text reuse and redistribution are controlled by source/publisher licenses; this server does not download arbitrary PDFs or bypass access controls.
 - Hash-chain is not independently authenticated; keep external checkpoints if you need tamper-evidence against complete log replacement. v0.3 and later serialize writers across processes using a local lock file; they cannot guarantee atomic behavior on all network filesystems.
 
@@ -302,8 +302,9 @@ Windows users should point `LITERATURE_EVIDENCE_PYTHON` to their installed Pytho
 ## Parallel native accelerators / numerical component (v0.4)
 
 Three independently developed components are available in native/rust_text,
-native/go_sources and native/cpp_meta. Their explicit MCP endpoints are
-rust_locate_quote, go_parallel_provider_status and cpp_fixed_effect_meta.
+native/go_sources and native/cpp_meta. Their five explicit MCP endpoints are
+rust_locate_quote, go_parallel_provider_status, go_literature_records,
+cpp_fixed_effect_meta and cpp_random_effects.
 They are optional: an unavailable component returns NATIVE_NOT_INSTALLED,
 and the original Python scientific pipeline remains unchanged. The TypeScript
 MCP bridge dynamically discovers the now 35 Python tools. Before v0.5.0 there
@@ -381,7 +382,9 @@ takes place in this change. See [usage, input restrictions and scientific cautio
 An explicitly optional, **not clinically validated** three-way
 `nli_assess_evidence` MCP tool evaluates whether a caller-supplied passage
 *appears to* support, refute or provide insufficient model evidence for a
-claim. The pinned, SHA-256-verified DeBERTa NLI model runs offline and never
+claim. The DeBERTa NLI model runs offline (its safetensors weights are
+SHA-256-verified against the pinned revision; config/tokenizer files load
+local-only with `trust_remote_code=False`) and never
 modifies the existing source-search/quote-verification or RoB/PRISMA/GRADE
 workflow. Without a configured model it abstains.
 

@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 from literature_evidence_mcp.methodology import _locate
@@ -19,7 +20,10 @@ DATA_SHA256 = "636eb757884a3fcbf5a2bfca40012b016d7800099aefe4655531ae2ed91de722"
 
 
 def load_records(path: Path) -> list[dict]:
-    if hashlib.sha256(path.read_bytes()).hexdigest() != DATA_SHA256:
+    # Streamed digest: never materialize the whole CSV just to hash it.
+    with path.open("rb") as fh:
+        digest = hashlib.file_digest(fh, "sha256").hexdigest()
+    if digest != DATA_SHA256:
         raise ValueError("Dataset SHA-256 mismatch; pin and document a new version explicitly")
     csv.field_size_limit(100_000_000)
     records = []
@@ -82,11 +86,17 @@ def main():
     ap.add_argument("csv_path", type=Path)
     ap.add_argument("--output", type=Path, default=None)
     args = ap.parse_args()
-    result = compute_metrics(load_records(args.csv_path))
-    encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(encoded, encoding="utf-8")
+    try:
+        result = compute_metrics(load_records(args.csv_path))
+        encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(encoded, encoding="utf-8")
+    except (OSError, ValueError, RecursionError) as exc:
+        # Clean CLI refusal instead of a traceback for missing/mismatched
+        # datasets (the npm launcher already behaves this way).
+        print(f"benchmark: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
     print(encoded)
 
 

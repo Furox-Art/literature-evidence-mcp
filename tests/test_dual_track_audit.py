@@ -81,7 +81,7 @@ def test_both_tracks_kept_separate_and_non_decisions_are_not_neutral():
     assert result["blinded_evaluation_verified"] is False
     assert result["competitor_executions_verified"] is False
     assert not result["significance_test_performed"]
-    assert result["status"].startswith("DESCRIPTIVE")
+    assert result["status"] == "DESCRIPTIVE_TWO_TRACK_COMPARISON_NO_SCIENTIFIC_WINNER"
     assert "ours__versus__competitor" not in result["paired_descriptive_deltas"]["retrieval"]
     assert "competitor__versus__ours" in result["paired_descriptive_deltas"]["retrieval"]
 
@@ -219,7 +219,7 @@ def test_main_cli_writes_only_aggregate_report(tmp_path, monkeypatch, capsys):
                         "--report", str(report)])
     cli.main()
     result = json.loads(report.read_text())
-    assert result["status"].startswith("DESCRIPTIVE_TWO_TRACK")
+    assert result["status"] == "DESCRIPTIVE_TWO_TRACK_COMPARISON_NO_SCIENTIFIC_WINNER"
     assert "synthetic only" in result["frozen_inputs"]["dataset_reference"]
     assert "no scientific winner" in capsys.readouterr().out
 

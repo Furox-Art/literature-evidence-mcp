@@ -28,9 +28,19 @@ async def test_crossref_source_updates_flag_descendants_not_auto_retract(monkeyp
           "source_id": "crossref:cited_by"}])
     assert out["status"] == "CROSSREF_NOTICE_METADATA_WITH_UNVERIFIED_GRAPH_LINKS"
     assert out["unverified_dois"] == ["10.1000/b"]
-    assert any(v["paper_id"] == "10.1000/b" and
-               v["status"] == "CITING_PAPER_REVIEW_ALERT_ONLY" for v in out["alerts"])
-    assert any(v["notice_kind"] == "expression_of_concern" for v in out["alerts"])
+    # Exact alert list: a's retraction+correction notices (and their
+    # propagation to citing b), c's expression-of-concern and erratum
+    # (mapped to correction); the unrecognized update type is skipped.
+    assert [
+        (v["paper_id"], v["notice_kind"], v["status"]) for v in out["alerts"]
+    ] == [
+        ("10.1000/a", "retraction", "DIRECT_NOTICE"),
+        ("10.1000/b", "retraction", "CITING_PAPER_REVIEW_ALERT_ONLY"),
+        ("10.1000/a", "correction", "DIRECT_NOTICE"),
+        ("10.1000/b", "correction", "CITING_PAPER_REVIEW_ALERT_ONLY"),
+        ("10.1000/c", "expression_of_concern", "DIRECT_NOTICE"),
+        ("10.1000/c", "correction", "DIRECT_NOTICE"),
+    ]
 
 
 @pytest.mark.asyncio

@@ -103,8 +103,9 @@ def test_server_main_invalid_and_normal_transports(monkeypatch):
         calls.append((args, kwargs))
     monkeypatch.setattr(type(server.mcp), "run", fake_run)
     monkeypatch.setenv("MCP_TRANSPORT", "broken")
-    with pytest.raises(ValueError, match="MCP_TRANSPORT"):
+    with pytest.raises(SystemExit) as excinfo:
         server.main()
+    assert excinfo.value.code == 2
     monkeypatch.setenv("MCP_TRANSPORT", "stdio")
     server.main()
     assert calls[-1] == ((), {})

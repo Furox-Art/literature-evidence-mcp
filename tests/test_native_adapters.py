@@ -99,14 +99,19 @@ async def test_go_missing_and_valid(monkeypatch):
     class Proc:
         returncode = 0
 
+        def __init__(self, stdout):
+            self._stdout = stdout
+
         async def communicate(self, data):
             assert json.loads(data)["query"] == "research"
-            return (b'{"status":"PROVIDER_STATUS_ONLY","results":[]}', b"")
+            # Worker output is spooled to a temp file now; write there
+            # like a real subprocess writing to its stdout handle.
+            self._stdout.write(b'{"status":"PROVIDER_STATUS_ONLY","results":[]}')
 
     async def launch(*args, **kwargs):
         assert args == ("/path/to/go",)
         assert kwargs["stdin"] == asyncio.subprocess.PIPE
-        return Proc()
+        return Proc(kwargs["stdout"])
 
     monkeypatch.setattr(native.asyncio, "create_subprocess_exec", launch)
     out = await native.go_probe_sources("research", 1)
@@ -152,12 +157,15 @@ async def test_go_untrusted_outputs(monkeypatch, output, code, expected):
     class Proc:
         returncode = code
 
+        def __init__(self, stdout):
+            self._stdout = stdout
+
         async def communicate(self, request):
             assert json.loads(request)["limit"] == 2
-            return output, b"private error never surfaced"
+            self._stdout.write(output)
 
     async def launch(*args, **kwargs):
-        return Proc()
+        return Proc(kwargs["stdout"])
 
     monkeypatch.setattr(native.asyncio, "create_subprocess_exec", launch)
     out = await native.go_probe_sources("query", 2)

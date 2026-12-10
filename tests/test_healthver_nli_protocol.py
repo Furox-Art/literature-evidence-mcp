@@ -62,7 +62,10 @@ def test_fixed_seed_cluster_bootstrap():
     ids = ["claim1", "claim1", "claim2", "claim3"]
     first = bootstrap(gold, pred, ids)
     assert first == bootstrap(gold, pred, ids)
-    assert 0 <= first["macro_f1"][0] <= first["macro_f1"][1] <= 1
+    # Golden pin for the fixed-seed cluster bootstrap on this fixture.
+    assert first["macro_f1"] == [0.0, 0.55556]
+    assert first["accuracy"] == [0.0, 1.0]
+    assert first["balanced_accuracy"] == [0.0, 0.5]
 
 
 def test_missing_or_modified_external_data_fails_closed(tmp_path):
@@ -89,7 +92,9 @@ def test_saved_external_results_confirm_all_three_gold_classes():
     assert report["test_metrics_all_rows"]["macro_f1"] <= 1
     assert report["test_metrics_all_rows"]["per_class"]["NEUTRAL"]["recall"] <= 1
     assert report["deduplicated_test_metrics"]["count"] == 1694
-    assert report["model_weights_sha256"].startswith("ebc79588")
+    assert report["model_weights_sha256"] == (
+        "ebc79588dd73ccfb6a3f6078519cfbf512c5305384c5ea1845bc71cd32216e86"
+    )
     origins = report["neutral_and_abstention_diagnostics"]["decision_origin"]
     assert sum(item["count"] for item in origins.values()) == 1823
     assert origins["neutral_argmax"]["count"] == 1447

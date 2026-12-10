@@ -21,9 +21,17 @@ LABELS = ("contradiction", "entailment", "neutral")
 def decide(scores: dict[str, float], threshold: float = 0.70,
            margin: float = 0.15) -> str:
     """Conservative three-way verdict with explicit insufficient evidence."""
+    def _finite_unit(score: object) -> bool:
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            return False
+        try:
+            value = float(score)
+        except OverflowError:
+            return False  # huge ints overflow float() inside isfinite
+        return math.isfinite(value) and 0.0 <= value <= 1.0
+
     if set(scores) != set(LABELS) or any(
-        type(score) not in (float, int) or not math.isfinite(score) or
-        score < 0 or score > 1 for score in scores.values()
+        not _finite_unit(score) for score in scores.values()
     ):
         raise ValueError("finite three-label probabilities required")
     if abs(sum(scores.values()) - 1) > 0.005:
@@ -130,6 +138,11 @@ def assess_evidence_nli(
                 "verdict": "INSUFFICIENT_MODEL_EVIDENCE", "scores": None}
     except FileNotFoundError:
         return {**shared, "status": "LOCAL_MODEL_FILES_MISSING",
+                "verdict": "INSUFFICIENT_MODEL_EVIDENCE", "scores": None}
+    except (ValueError, OSError):
+        # Pin mismatch (weights SHA-256), unreadable files, or a corrupt
+        # local checkpoint: explicit inability, never a leaked traceback.
+        return {**shared, "status": "LOCAL_MODEL_UNAVAILABLE",
                 "verdict": "INSUFFICIENT_MODEL_EVIDENCE", "scores": None}
     label = decide(probabilities, threshold, margin)
     return {

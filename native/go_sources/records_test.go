@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseThreeProviderRecords(t *testing.T) {
@@ -22,6 +23,17 @@ func TestParseThreeProviderRecords(t *testing.T) {
 		}
 	}
 }
+func TestTitleTruncationIsRuneSafe(t *testing.T) {
+	data := `{"message":{"items":[{"DOI":"10.1/mb","title":["` + strings.Repeat("α", 800) + `"]}]}}`
+	out, err := parsePapers("crossref", []byte(data), 5)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("%v %v", out, err)
+	}
+	if !utf8.ValidString(out[0].Title) || utf8.RuneCountInString(out[0].Title) != 700 {
+		t.Fatalf("title not rune-truncated to 700 valid runes: %q", out[0].Title[:60])
+	}
+}
+
 func TestParserBoundsAndUnsupportedSource(t *testing.T) {
 	data := `{"message":{"items":[{"title":[],"DOI":""},{"title":["` + strings.Repeat("X", 800) + `"],"DOI":"` + strings.Repeat("d", 350) + `"}]}}`
 	out, err := parsePapers("crossref", []byte(data), 5)

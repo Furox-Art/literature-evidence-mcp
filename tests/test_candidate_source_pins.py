@@ -44,7 +44,7 @@ def test_source_audit_does_not_expose_content_or_make_superiority_claim(monkeypa
     monkeypatch.setitem(pinned.CANDIDATES["classification"], "size_bytes",
                         b.stat().st_size)
     result = pinned.verify(a, b)
-    assert result["status"].endswith("SCIENTIFIC_EVALUATION_NOT_RUN")
+    assert result["status"] == "SOURCE_INTEGRITY_VERIFIED_SCIENTIFIC_EVALUATION_NOT_RUN"
     assert result["datasets"]["retrieval"]["structural_count"] == 5
     assert result["datasets"]["classification"]["structural_count"] == 55197
     assert result["datasets"]["retrieval"]["gold_labels_inspected"] is False

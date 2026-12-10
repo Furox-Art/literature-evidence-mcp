@@ -37,7 +37,9 @@ def test_bootstrap_determinism_and_pairing():
     first = paired_difference(rows, "bm25", "jaccard", "known_gold_recall_at_10")
     assert first == paired_difference(rows, "bm25", "jaccard", "known_gold_recall_at_10")
     assert first["mean"] == 0
-    assert first["paired_query_bootstrap_95pct"][0] <= 0 <= first["paired_query_bootstrap_95pct"][1]
+    # Golden pin: fixed seed + 2.5/97.5 percentiles over 500 repeats on this
+    # symmetric two-row fixture reach both extremes exactly.
+    assert first["paired_query_bootstrap_95pct"] == [-1.0, 1.0]
     with pytest.raises(ValueError):
         paired_difference([], "bm25", "jaccard", "known_gold_recall_at_10")
 

@@ -34,6 +34,10 @@ def audit_pdf_page(pdf_base64: str, page_number: int, quote: str) -> dict:
             if page_number > len(pdf.pages):
                 raise ValueError("Page not present in PDF")
             page = pdf.pages[page_number - 1]
+            # Refuse by character count before joining a giant string:
+            # extract_text() materializes the whole page first.
+            if len(page.chars) > 250_000:
+                raise ValueError("Page text limit exceeded")
             text = page.extract_text() or ""
             if len(text) > 250_000:
                 raise ValueError("Page text limit exceeded")

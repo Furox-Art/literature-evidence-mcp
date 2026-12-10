@@ -6,6 +6,7 @@ import importlib
 import json
 import math
 import os
+import tempfile
 
 
 def rust_locate(source_text: str, quote: str) -> dict:
@@ -118,27 +119,35 @@ async def go_probe_sources(query: str, limit: int = 5, mode: str = "status") -> 
     binary = os.environ.get("LITERATURE_EVIDENCE_GO_BIN")
     if not binary:
         return {"status": "NATIVE_NOT_INSTALLED", "backend": "Go"}
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            binary, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        )
-    except OSError:
-        return {"status": "NATIVE_EXECUTION_FAILED", "backend": "Go"}
-    request = json.dumps({"query": query, "limit": limit, "mode": mode}).encode("utf-8")
-    try:
-        stdout, _ = await asyncio.wait_for(proc.communicate(request), timeout=20)
-    except TimeoutError:
-        proc.kill()
-        await proc.wait()
-        return {"status": "NATIVE_TIMEOUT", "backend": "Go"}
-    if proc.returncode != 0:
-        return {"status": "NATIVE_EXECUTION_FAILED", "backend": "Go"}
-    if len(stdout) > 65536:
-        return {"status": "NATIVE_INVALID_RESPONSE", "backend": "Go"}
+    # Spool worker output to temp files: communicate() would buffer a
+    # spewing binary's entire stdout/stderr in RAM before the 64 KiB
+    # size check ever runs.
+    with tempfile.TemporaryFile(mode="w+b") as outlog, \
+            tempfile.TemporaryFile(mode="w+b") as errlog:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                binary, stdin=asyncio.subprocess.PIPE,
+                stdout=outlog, stderr=errlog,
+            )
+        except OSError:
+            return {"status": "NATIVE_EXECUTION_FAILED", "backend": "Go"}
+        request = json.dumps({"query": query, "limit": limit, "mode": mode}).encode("utf-8")
+        try:
+            await asyncio.wait_for(proc.communicate(request), timeout=20)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            return {"status": "NATIVE_TIMEOUT", "backend": "Go"}
+        if proc.returncode != 0:
+            return {"status": "NATIVE_EXECUTION_FAILED", "backend": "Go"}
+        outlog.seek(0, os.SEEK_END)
+        if outlog.tell() > 65536:
+            return {"status": "NATIVE_INVALID_RESPONSE", "backend": "Go"}
+        outlog.seek(0)
+        stdout = outlog.read()
     try:
         payload = json.loads(stdout)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return {"status": "NATIVE_INVALID_RESPONSE", "backend": "Go"}
     expected = ("PROVIDER_RECORDS_ONLY_UNVERIFIED" if mode == "records"
                 else "PROVIDER_STATUS_ONLY")

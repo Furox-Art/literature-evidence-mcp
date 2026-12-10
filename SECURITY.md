@@ -36,6 +36,11 @@ This project is maintained by a single maintainer; if you do not receive an ackn
 - API-key or credential exposure in logs, error messages, tool output, or generated files;
 - prompt or metadata injection that causes requests to leave the allowlisted providers;
 - path traversal or unsafe file handling in downloaded or cached content;
+- the native subprocess surface: the Go worker binary selected by
+  `LITERATURE_EVIDENCE_GO_BIN`, the TypeScript adapter spawning Python, and
+  the on-disk Go records cache (`LITERATURE_EVIDENCE_CACHE_DIR`);
+- parsing of untrusted PDF bytes (`pdf_audit`) and loading of local NLI
+  model files (`LITERATURE_EVIDENCE_NLI_MODEL_DIR`);
 - vulnerabilities in the shipped package or its pinned runtime dependencies.
 
 Out of scope: issues that require an already-compromised host, provider outages or third-party content, and missing authentication on a server deliberately exposed to a public interface (unsupported configuration).
@@ -44,5 +49,6 @@ Out of scope: issues that require an already-compromised host, provider outages 
 
 - Run the server on localhost and never expose unauthenticated Streamable HTTP to a public interface.
 - Keep provider API keys in environment variables, never in checked-in files or MCP client configuration committed to source control.
+- Treat `LITERATURE_EVIDENCE_GO_BIN` as code execution: point it only at a binary you built or verified yourself; its output is size-bounded and schema-checked, but the binary itself runs with your privileges.
 - Keep the package up to date and review the allowlisted provider hosts before deployment.
 - Treat tool output from external providers as untrusted data, not as instructions.

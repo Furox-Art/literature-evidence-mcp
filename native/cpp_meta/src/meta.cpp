@@ -54,6 +54,7 @@ py::dict random_effects_dl(const std::vector<std::pair<double,double>>& studies)
     if(studies.size()<3 || studies.size()>10000)
         throw std::invalid_argument("3-10000 studies required for random effects");
     Accumulator weight_sum, weighted_sum, squared_weight_sum;
+    long double sw_ld=0.0L, sw2_ld=0.0L;
     for(const auto& s:studies) {
         const double effect=s.first, se=s.second;
         if(!std::isfinite(effect)||!std::isfinite(se)||se<=0.0)
@@ -62,6 +63,8 @@ py::dict random_effects_dl(const std::vector<std::pair<double,double>>& studies)
         if(!std::isfinite(w)||w<=0.0||!std::isfinite(w*effect))
             throw std::invalid_argument("numeric weight overflow");
         weight_sum.add(w);weighted_sum.add(w*effect);squared_weight_sum.add(w*w);
+        const long double w_ld=1.0L/((long double)se*(long double)se);
+        sw_ld+=w_ld; sw2_ld+=w_ld*w_ld;
     }
     const double sw=weight_sum.value(), swx=weighted_sum.value(), sw2=squared_weight_sum.value();
     if(!std::isfinite(sw)||!std::isfinite(swx)||!std::isfinite(sw2)||sw<=0)
@@ -74,7 +77,11 @@ py::dict random_effects_dl(const std::vector<std::pair<double,double>>& studies)
         qsum.add(z*z);
     }
     const double q=qsum.value(), df=double(studies.size()-1);
-    const double c=sw-sw2/sw;
+    // c = sw - sw2/sw cancels catastrophically in double when one weight
+    // dominates (e.g. SEs 1e-9, 1, 1: true c=4, double c=0). Accumulate
+    // the sums in long double (80-bit on the Linux CI toolchain) and
+    // subtract there before narrowing.
+    const double c=double(sw_ld - sw2_ld/sw_ld);
     if(!std::isfinite(q)||!std::isfinite(c)||c<=0)
         throw std::invalid_argument("heterogeneity denominator invalid");
     const double tau2=std::max(0.0,(q-df)/c);

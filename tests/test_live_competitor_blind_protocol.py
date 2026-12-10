@@ -160,7 +160,7 @@ def test_blind_cli_requires_secret_and_prints_aggregate_only(monkeypatch, tmp_pa
 def test_live_aggregate_same_queries_does_not_claim_relevance():
     sources, versions = example_live()
     result = live.aggregate(sources, versions)
-    assert result["status"].startswith("LIVE_SAME_QUERY_DESCRIPTIVE")
+    assert result["status"] == "LIVE_SAME_QUERY_DESCRIPTIVE_SMOKE_NOT_GOLD_BENCHMARK"
     assert all(v["summary"]["total_records"] == 6
                for v in result["results"].values())
     assert len(result["doi_overlap_not_relevance"]) == 3

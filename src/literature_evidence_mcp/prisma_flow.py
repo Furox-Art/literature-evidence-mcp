@@ -24,7 +24,7 @@ def review_flow(identified: dict, records: list[dict], checklist: dict) -> dict:
         raise ValueError("screened record count inconsistent with identification")
     if not isinstance(checklist, dict) or set(checklist) != set(PRISMA_ITEMS):
         raise ValueError("PRISMA checklist requires every named reporting item")
-    if any(x not in {"reported", "not_reported", "not_applicable"} for x in checklist.values()):
+    if any(not isinstance(x, str) or x not in {"reported", "not_reported", "not_applicable"} for x in checklist.values()):
         raise ValueError("invalid PRISMA checklist status")
     from literature_evidence_mcp.prisma import dual_screen
     summary = dual_screen(records)

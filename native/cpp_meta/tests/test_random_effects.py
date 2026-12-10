@@ -32,6 +32,17 @@ def test_dl_against_independent_python_formula(values):
     assert out["scientific_validity_assessed"] is False
 
 
+def test_dl_dominant_weight_c_denominator_survives_cancellation():
+    # SEs (1e-9, 1, 1): true c = 4, but in double precision sw - sw2/sw
+    # cancels to 0 and valid input was refused as "denominator invalid".
+    # The long-double accumulation keeps c positive; Q=0.02 < df=2 so
+    # tau_squared is exactly 0 and the pooled estimate is the dominant
+    # study's effect.
+    out = random_effects_dl([(0.5, 1e-9), (0.6, 1.0), (0.4, 1.0)])
+    assert out["tau_squared"] == 0.0
+    assert math.isclose(out["pooled_estimate"], 0.5, abs_tol=1e-6)
+
+
 def test_leave_one_out_reproduces_manual_subset_fits():
     inp = [(1., .2), (2., .3), (3., .4), (4., .5)]
     results = leave_one_out_dl(inp)

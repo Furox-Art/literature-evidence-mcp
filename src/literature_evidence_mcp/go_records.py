@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -33,16 +35,29 @@ async def go_cached_papers(query: str, limit: int = 5, ttl_seconds: int = 3600) 
         if cached.exists():
             try:
                 data = json.loads(cached.read_text(encoding="utf-8"))
-            except (OSError, ValueError, UnicodeDecodeError):
+            except (OSError, ValueError, UnicodeDecodeError, RecursionError):
                 data = {}
+            stamp = data.get("timestamp") if isinstance(data, dict) else None
+            fresh = False
             if (isinstance(data, dict) and isinstance(data.get("payload"), dict)
-                    and isinstance(data.get("timestamp"), (int, float))
-                    and 0 <= time.time() - data["timestamp"] < ttl_seconds):
+                    and not isinstance(stamp, bool)
+                    and isinstance(stamp, (int, float))):
+                try:
+                    stamp_f = float(stamp)
+                except OverflowError:
+                    stamp_f = None
+                fresh = (stamp_f is not None and math.isfinite(stamp_f)
+                         and 0 <= time.time() - stamp_f < ttl_seconds)
+            if fresh:
                 return {**data["payload"], "cache_status": "LOCAL_UNVERIFIED_CACHE"}
         gate_file = root / "last-request.txt"
         try:
             last = float(gate_file.read_text()) if gate_file.exists() else 0.0
         except (OSError, ValueError):
+            last = 0.0
+        if not math.isfinite(last):
+            # A poisoned gate timestamp ("inf"/"nan") must not pin the
+            # rate limiter forever; treat it as no recent request.
             last = 0.0
         now = time.time()
         if now - last < 5:
@@ -54,8 +69,20 @@ async def go_cached_papers(query: str, limit: int = 5, ttl_seconds: int = 3600) 
         record = json.dumps({"timestamp": time.time(), "payload": result},
                             ensure_ascii=False)
         if len(record) <= 500_000:
-            tmp = root / (key + ".tmp")
             with FileLock(str(root / "api-rate.lock"), timeout=5):
-                tmp.write_text(record, encoding="utf-8")
-                os.replace(tmp, cached)
+                # Random temp name: a fixed "<key>.tmp" planted as a
+                # symlink would otherwise redirect the cache write.
+                fd, tmp_name = tempfile.mkstemp(
+                    dir=root, prefix=key[:12] + ".", suffix=".tmp"
+                )
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(record)
+                    os.replace(tmp_name, cached)
+                except BaseException:
+                    try:
+                        os.unlink(tmp_name)
+                    except OSError:
+                        pass
+                    raise
     return {**result, "cache_status": "FRESH_UNVERIFIED_DATA"}

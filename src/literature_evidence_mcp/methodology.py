@@ -5,6 +5,7 @@ quoted text occurs in the provided source, never that the label is scientificall
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
 import unicodedata
@@ -23,6 +24,14 @@ DOMAINS = {"randomized_trial": RANDOMIZED_TRIAL, "observational": OBSERVATIONAL}
 ANSWERS = {"reported_yes", "reported_no", "unclear", "not_applicable"}
 
 
+def _is_word_char(ch: str) -> bool:
+    # Word characters for boundary purposes include combining marks: in
+    # decomposed text "e" + U+0301 + "abc", the acute accent belongs to
+    # the same word as the following letters, and Python's \w does not
+    # match it (false positives inside a single word resulted).
+    return ch == "_" or ch.isalnum() or unicodedata.category(ch).startswith("M")
+
+
 def _search_span(text: str, quote: str) -> tuple[int, int] | None:
     words = quote.split()
     if not words:
@@ -30,27 +39,57 @@ def _search_span(text: str, quote: str) -> tuple[int, int] | None:
     pattern = r"\s+".join(re.escape(word) for word in words)
     # Avoid false positives such as "significant" inside "insignificant".
     # Preserve literal punctuation and flexible whitespace in quoted passages.
-    if re.match(r"\w", words[0], flags=re.UNICODE):
-        pattern = r"(?<!\w)" + pattern
-    if re.search(r"\w$", words[-1], flags=re.UNICODE):
-        pattern += r"(?!\w)"
-    found = re.search(pattern, text, flags=re.IGNORECASE)
-    return found.span() if found else None
+    # Boundaries are checked manually so combining marks count as word
+    # characters (see _is_word_char).
+    left_boundary = bool(words[0]) and _is_word_char(words[0][0])
+    right_boundary = bool(words[-1]) and _is_word_char(words[-1][-1])
+    for found in re.finditer(pattern, text, flags=re.IGNORECASE):
+        start, end = found.span()
+        if left_boundary and start > 0 and _is_word_char(text[start - 1]):
+            continue
+        if right_boundary and end < len(text) and _is_word_char(text[end]):
+            continue
+        return start, end
+    return None
 
 
+def _continues_unit(previous: str, ch: str) -> bool:
+    """Whether ``ch`` composes into the same unit as ``previous``.
+
+    Combining marks (ccc != 0) always continue a unit. Hangul medial
+    vowels and trailing consonants (ccc == 0) compose only after a
+    leading jamo or syllable — grouping by combining class alone left
+    decomposed Hangul uncomposed and unfindable.
+    """
+    if unicodedata.combining(ch):
+        return True
+    code = ord(ch)
+    is_medial_or_trailing = (
+        0x1161 <= code <= 0x11FF or 0xA7B0 <= code <= 0xA7FB or 0xD7C0 <= code <= 0xD7FB
+    )
+    if not is_medial_or_trailing:
+        return False
+    prev = ord(previous)
+    return (0x1100 <= prev <= 0x11FF or 0xA960 <= prev <= 0xA97C
+            or 0xD7B0 <= prev <= 0xD7FB or 0xAC00 <= prev <= 0xD7A3)
+
+
+@functools.lru_cache(maxsize=4)
 def _nfc_with_map(text: str) -> tuple[str, list[tuple[int, int]]]:
     """NFC-normalize ``text``, mapping each normalized char to its original span.
 
-    Composition units are a base character plus following combining marks;
-    each unit maps to the original slice it came from, so a span found in
-    normalized coordinates translates back to exact original offsets.
+    Composition units are a base character plus following combining marks
+    (and Hangul jamo sequences); each unit maps to the original slice it
+    came from, so a span found in normalized coordinates translates back
+    to exact original offsets. Cached per source text: audit loops locate
+    many quotes in one text and previously rebuilt the map per quote.
     """
     normalized_chars: list[str] = []
     index_map: list[tuple[int, int]] = []
     index = 0
     while index < len(text):
         end = index + 1
-        while end < len(text) and unicodedata.combining(text[end]):
+        while end < len(text) and _continues_unit(text[end - 1], text[end]):
             end += 1
         unit = unicodedata.normalize("NFC", text[index:end])
         for char in unit:
@@ -100,7 +139,7 @@ def audit_methodology_evidence(
         if not isinstance(item, dict):
             raise TypeError(f"Annotation {i} must be an object")
         domain, answer = item.get("domain"), item.get("answer")
-        if domain not in grouped or answer not in ANSWERS:
+        if not isinstance(domain, str) or domain not in grouped or answer not in ANSWERS:
             raise ValueError(f"Invalid domain/answer in annotation {i}")
         quote = item.get("quote") or ""
         if not isinstance(quote, str) or len(quote) > 2500:
@@ -172,9 +211,19 @@ def audit_statistical_fields(records: list[dict[str, Any]]) -> dict[str, Any]:
         flags: list[str] = []
         for key in ("p_value", "ci_lower", "ci_upper", "estimate"):
             value = record.get(key)
-            if value is not None and (isinstance(value, bool) or
-                                      not isinstance(value, (int, float)) or
-                                      not float("-inf") < float(value) < float("inf")):
+            if value is None:
+                continue
+            try:
+                finite = (
+                    not isinstance(value, bool)
+                    and isinstance(value, (int, float))
+                    and float("-inf") < float(value) < float("inf")
+                )
+            except OverflowError:
+                # float(10**400) overflows before any range check; an
+                # unrepresentable magnitude is simply invalid input.
+                finite = False
+            if not finite:
                 raise ValueError(f"Invalid finite numeric {key} in record {i}")
         pval = record.get("p_value")
         if pval is not None and not 0 <= pval <= 1:
