@@ -64,7 +64,7 @@ To work on the source instead:
 python -m venv .venv
 . .venv/bin/activate                     # Linux/macOS
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,retrieval]'
 pytest -q
 literature-evidence-mcp           # stdio; no terminal output is expected
 ```
@@ -241,13 +241,18 @@ Apache-2.0. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURIT
 
 ## Coverage policy (strict)
 
-The CI workflow runs the complete deterministic suite with both statement and branch coverage. The fail-under threshold is **100%** across all packaged Python code; no modules, files, functions, or error paths are excluded via coverage omit directives or pragma flags. Code changes must add executable tests covering every new line and branch before merging. Coverage is not equivalent to scientific or statistical validity.
+The CI workflow runs the complete deterministic suite with both statement and branch coverage. The fail-under threshold is **100%** across all packaged Python code; no modules, files, functions, or error paths are excluded via coverage omit directives or pragma flags. Code changes must add executable tests covering every new line and branch before merging. Coverage is not equivalent to scientific or statistical validity. The current
+suite has 377 test functions across 44 test files (parametrization expands
+the collected count further).
 
 Reproduce locally:
 
 ```sh
 pytest -q --cov=literature_evidence_mcp --cov-branch --cov-report=term-missing --cov-fail-under=100
 ```
+
+Requires the `[retrieval]` extra installed (see the source install above);
+without it the BM25 retrieval tests fail instead of skipping.
 
 ## v0.3.1: live full-text negotiation and guarded literal citation matching
 
@@ -274,7 +279,8 @@ PyPI is published by [`release.yml`](.github/workflows/release.yml): pushing a `
 
 After a successful publish, `.github/workflows/sign-release.yml` attaches a
 cosign-signed source archive (`.tar.gz` plus its `.sigstore` bundle) to the
-GitHub Release. The documentation site at
+GitHub Release (skipped when no GitHub Release/tag exists or the release is
+already signed). The documentation site at
 <https://furox-art.github.io/literature-evidence-mcp/> is built and deployed
 by `.github/workflows/docs.yml`.
 
@@ -341,9 +347,9 @@ are NOT automatically established. See docs/review-science-coverage.md.
 
 The CI enforces 100% Python statement/branch coverage, 100% TypeScript
 line/branch/function coverage, strict Rust/Go/C++ native gates, plus
-Windows and macOS native build checks. No npm registry publication was
-automated for the v0.5 change itself; the adapter publishes automatically
-from the next stable release.
+Windows and macOS native build checks. npm publication was not automated
+for the v0.5 change itself; since 0.5.3 the adapter publishes automatically
+on stable releases (npm `latest` currently serves 0.5.4).
 
 ## External independent labeled benchmark (SciFact + EvidenceBench)
 
