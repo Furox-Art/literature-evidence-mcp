@@ -301,3 +301,9 @@ def test_tail_count_scans_large_prefix(tmp_path):
     fresh = EvidenceLedger(path)
     state = fresh._tail_state_locked()
     assert state["status"] == "VALID" and state["count"] == 400
+
+
+def test_verify_accepts_int_keyed_payload_records(tmp_path):
+    ledger = EvidenceLedger(tmp_path / "ledger.jsonl")
+    asyncio.run(ledger.append("source_quote", {"by_index": {2: "b", 10: "a"}}))
+    assert ledger.verify()["status"] == "VALID"

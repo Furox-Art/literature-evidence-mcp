@@ -43,6 +43,19 @@ MAX_QUOTE = 1000
 REQUEST_DEADLINE_S = 60.0
 
 
+def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+
+def _reject_constant(value: str) -> Any:
+    raise ValueError(f"invalid JSON constant {value}")
+
+
 def _strict_json_loads(text: str) -> Any:
     """JSON parse that refuses duplicate keys and NaN/Infinity constants.
 
@@ -50,20 +63,8 @@ def _strict_json_loads(text: str) -> Any:
     ``NaN``/``Infinity`` — both must not verify as ledger records, because
     the writer never emits them (``allow_nan=False`` on every write).
     """
-
-    def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        obj: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in obj:
-                raise ValueError(f"duplicate JSON key {key!r}")
-            obj[key] = value
-        return obj
-
-    def reject_constant(value: str) -> Any:
-        raise ValueError(f"invalid JSON constant {value}")
-
     return json.loads(
-        text, object_pairs_hook=no_duplicates, parse_constant=reject_constant
+        text, object_pairs_hook=_no_duplicate_keys, parse_constant=_reject_constant
     )
 
 
@@ -657,6 +658,16 @@ class EvidenceLedger:
         data = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(data.encode()).hexdigest()
 
+    @staticmethod
+    def _hash_parsed(entry: dict) -> str:
+        # Fast path for records that came from _strict_json_loads: every key
+        # at every level is already a string, so the JSON round-trip in
+        # _hash is the identity and the canonical dumps alone is the hash
+        # input _hash would compute. The append path keeps _hash because
+        # its raw entries may still carry int dict keys.
+        data = json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        return hashlib.sha256(data.encode()).hexdigest()
+
     def verify(self) -> dict:
         # Reading while another process appends could observe a partial line.
         # The append path already holds this lock; only a reader needs to take
@@ -675,7 +686,7 @@ class EvidenceLedger:
                 for line in file:
                     record = _strict_json_loads(line)
                     digest = record.pop("entry_hash")
-                    if record.get("previous_hash") != prev or self._hash(record) != digest:
+                    if record.get("previous_hash") != prev or self._hash_parsed(record) != digest:
                         return {"status": "TAMPER_DETECTED", "line": count + 1}
                     prev, count = digest, count + 1
         except (OSError, ValueError, KeyError, TypeError, AttributeError,
@@ -758,13 +769,13 @@ class EvidenceLedger:
             if tail:
                 record = _strict_json_loads(tail[-1])
                 digest = record.pop("entry_hash")
-                if self._hash(record) != digest:
+                if self._hash_parsed(record) != digest:
                     return {"status": "TAMPER_DETECTED", "line": count}
                 expected = prev
                 if len(tail) == 2:
                     predecessor = _strict_json_loads(tail[0])
                     predecessor_digest = predecessor.pop("entry_hash")
-                    if self._hash(predecessor) != predecessor_digest:
+                    if self._hash_parsed(predecessor) != predecessor_digest:
                         return {"status": "TAMPER_DETECTED", "line": count - 1}
                     expected = predecessor_digest
                 if record.get("previous_hash") != expected:
