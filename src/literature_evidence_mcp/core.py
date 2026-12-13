@@ -641,6 +641,9 @@ class EvidenceLedger:
     def __init__(self, file: str | Path | None = None):
         self.file = Path(file or os.getenv("EVIDENCE_LEDGER_PATH") or "evidence-ledger.jsonl")
         self._lock_path = str(self.file) + ".lock"
+        # (ino, size, mtime_ns, count, head) of the last verified tail state;
+        # a stat match proves the file is unchanged since verification.
+        self._tail_cache: tuple[int, int, int, int, str] | None = None
 
     @staticmethod
     def _hash(entry: dict) -> str:
@@ -680,6 +683,37 @@ class EvidenceLedger:
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count + 1}
         return {"status": "VALID", "count": count, "head": prev}
 
+    def _read_tail_and_count(self) -> tuple[list[str], int]:
+        """Return (last two lines, total line count) reading backwards.
+
+        Only the newest records are ever parsed; the rest of the file is
+        scanned in chunks counting newlines (C-speed) instead of decoding
+        and discarding every line in Python.
+        """
+        size = self.file.stat().st_size
+        if not size:
+            return [], 0
+        buffer = b""
+        newlines = 0
+        pos = size
+        prefix_newlines = 0
+        with self.file.open("rb") as fh:
+            while pos > 0 and newlines < 3:
+                step = min(pos, 65536)
+                pos -= step
+                fh.seek(pos)
+                chunk = fh.read(step)
+                buffer = chunk + buffer
+                newlines += chunk.count(b"\n")
+            while pos > 0:
+                step = min(pos, 65536)
+                pos -= step
+                fh.seek(pos)
+                prefix_newlines += fh.read(step).count(b"\n")
+        total_newlines = prefix_newlines + newlines
+        count = total_newlines if buffer.endswith(b"\n") else total_newlines + 1
+        return buffer.decode("utf-8").splitlines()[-2:], count
+
     def _tail_state_locked(self) -> dict:
         """Verify only the newest chain link instead of re-hashing every entry.
 
@@ -693,14 +727,27 @@ class EvidenceLedger:
         prev, count = "0" * 64, 0
         if not self.file.exists():
             return {"status": "VALID_EMPTY", "count": 0, "head": prev}
+        if not self.file.is_file():
+            return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": 0}
+        try:
+            stat = self.file.stat()
+        except OSError:
+            return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": 0}
+        cache = self._tail_cache
+        if (
+            cache is not None
+            and cache[0] == stat.st_ino
+            and cache[1] == stat.st_size
+            and cache[2] == stat.st_mtime_ns
+        ):
+            return {
+                "status": "VALID" if cache[3] else "VALID_EMPTY",
+                "count": cache[3],
+                "head": cache[4],
+            }
         tail: list[str] = []
         try:
-            with self.file.open(encoding="utf-8") as file:
-                for line in file:
-                    count += 1
-                    tail.append(line)
-                    if len(tail) > 2:
-                        tail.pop(0)
+            tail, count = self._read_tail_and_count()
             if tail:
                 record = _strict_json_loads(tail[-1])
                 digest = record.pop("entry_hash")
@@ -719,6 +766,8 @@ class EvidenceLedger:
         except (OSError, ValueError, KeyError, TypeError, AttributeError,
                 RecursionError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count}
+        if count:
+            self._tail_cache = (stat.st_ino, stat.st_size, stat.st_mtime_ns, count, prev)
         return {"status": "VALID" if count else "VALID_EMPTY", "count": count, "head": prev}
 
     async def append(self, kind: str, payload: dict) -> dict:
@@ -791,5 +840,16 @@ class EvidenceLedger:
                 file.write(json.dumps(canonical, sort_keys=True, ensure_ascii=False) + "\n")
                 file.flush()
                 os.fsync(file.fileno())
+            try:
+                written = self.file.stat()
+                self._tail_cache = (
+                    written.st_ino,
+                    written.st_size,
+                    written.st_mtime_ns,
+                    check["count"] + 1,
+                    entry["entry_hash"],
+                )
+            except OSError:
+                self._tail_cache = None
             return {"status": "RECORDED", "hash": entry["entry_hash"],
                     "entry_number": check["count"] + 1, "path": str(self.file)}
