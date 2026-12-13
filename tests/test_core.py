@@ -1,3 +1,6 @@
+import asyncio
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -245,3 +248,45 @@ async def test_fulltext_rejects_entity_expansion():
         import defusedxml.common
         with pytest.raises(defusedxml.common.EntitiesForbidden):
             await client.fulltext("PMC12345")
+
+
+def test_append_twice_reuses_verified_tail_cache(tmp_path):
+    ledger = EvidenceLedger(tmp_path / "ledger.jsonl")
+    asyncio.run(ledger.append("source_quote", {"index": 1}))
+    assert ledger._tail_cache is not None and ledger._tail_cache[3] == 1
+    asyncio.run(ledger.append("source_quote", {"index": 2}))
+    assert ledger._tail_cache is not None and ledger._tail_cache[3] == 2
+    # External corruption changes the size, so the cache must miss and the
+    # tampered tail must be detected instead of a stale VALID state.
+    with (tmp_path / "ledger.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write("garbage\n")
+    assert ledger._tail_state_locked()["status"] == "TAMPER_OR_CORRUPTION_DETECTED"
+
+
+def test_tail_state_stat_failure_is_corruption(tmp_path, monkeypatch):
+    ledger = EvidenceLedger(tmp_path / "ledger.jsonl")
+    asyncio.run(ledger.append("source_quote", {"index": 1}))
+    real_stat = Path.stat
+    calls = {"n": 0}
+
+    def flaky_stat(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] >= 3:
+            raise OSError("stat boom")
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", flaky_stat)
+    assert ledger._tail_state_locked()["status"] == "TAMPER_OR_CORRUPTION_DETECTED"
+
+
+def test_remember_tail_stat_failure_clears_cache(tmp_path, monkeypatch):
+    path = tmp_path / "ledger.jsonl"
+    path.write_text("", encoding="utf-8")
+    ledger = EvidenceLedger(path)
+    ledger._remember_tail(3, "head")
+    assert ledger._tail_cache is not None
+    monkeypatch.setattr(
+        Path, "stat", lambda *a, **kw: (_ for _ in ()).throw(OSError("boom"))
+    )
+    ledger._remember_tail(4, "head2")
+    assert ledger._tail_cache is None

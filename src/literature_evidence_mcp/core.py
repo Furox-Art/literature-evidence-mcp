@@ -714,6 +714,13 @@ class EvidenceLedger:
         count = total_newlines if buffer.endswith(b"\n") else total_newlines + 1
         return buffer.decode("utf-8").splitlines()[-2:], count
 
+    def _remember_tail(self, count: int, head: str) -> None:
+        try:
+            written = self.file.stat()
+            self._tail_cache = (written.st_ino, written.st_size, written.st_mtime_ns, count, head)
+        except OSError:
+            self._tail_cache = None
+
     def _tail_state_locked(self) -> dict:
         """Verify only the newest chain link instead of re-hashing every entry.
 
@@ -767,7 +774,7 @@ class EvidenceLedger:
                 RecursionError):
             return {"status": "TAMPER_OR_CORRUPTION_DETECTED", "line": count}
         if count:
-            self._tail_cache = (stat.st_ino, stat.st_size, stat.st_mtime_ns, count, prev)
+            self._remember_tail(count, prev)
         return {"status": "VALID" if count else "VALID_EMPTY", "count": count, "head": prev}
 
     async def append(self, kind: str, payload: dict) -> dict:
@@ -840,16 +847,6 @@ class EvidenceLedger:
                 file.write(json.dumps(canonical, sort_keys=True, ensure_ascii=False) + "\n")
                 file.flush()
                 os.fsync(file.fileno())
-            try:
-                written = self.file.stat()
-                self._tail_cache = (
-                    written.st_ino,
-                    written.st_size,
-                    written.st_mtime_ns,
-                    check["count"] + 1,
-                    entry["entry_hash"],
-                )
-            except OSError:
-                self._tail_cache = None
+            self._remember_tail(check["count"] + 1, entry["entry_hash"])
             return {"status": "RECORDED", "hash": entry["entry_hash"],
                     "entry_number": check["count"] + 1, "path": str(self.file)}
