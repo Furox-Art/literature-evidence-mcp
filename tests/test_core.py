@@ -290,3 +290,14 @@ def test_remember_tail_stat_failure_clears_cache(tmp_path, monkeypatch):
     )
     ledger._remember_tail(4, "head2")
     assert ledger._tail_cache is None
+
+
+def test_tail_count_scans_large_prefix(tmp_path):
+    path = tmp_path / "ledger.jsonl"
+    ledger = EvidenceLedger(path)
+    for i in range(400):
+        asyncio.run(ledger.append("source_quote", {"index": i}))
+    assert path.stat().st_size > 65536
+    fresh = EvidenceLedger(path)
+    state = fresh._tail_state_locked()
+    assert state["status"] == "VALID" and state["count"] == 400
