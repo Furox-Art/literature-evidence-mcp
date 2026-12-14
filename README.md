@@ -242,7 +242,7 @@ Apache-2.0. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURIT
 ## Coverage policy (strict)
 
 The CI workflow runs the complete deterministic suite with both statement and branch coverage. The fail-under threshold is **100%** across all packaged Python code; no modules, files, functions, or error paths are excluded via coverage omit directives or pragma flags. Code changes must add executable tests covering every new line and branch before merging. Coverage is not equivalent to scientific or statistical validity. The current
-suite has 377 test functions across 44 test files (parametrization expands
+suite has 382 test functions across 44 test files (parametrization expands
 the collected count further).
 
 Reproduce locally:
